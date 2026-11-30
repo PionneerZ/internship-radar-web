@@ -305,8 +305,11 @@ window.ReadingQueue = (() => {
    const reset=el('button','','重置');reset.onclick=()=>{Object.assign(s,{period:'week',stage:'priority',topic:'',account:'',query:'',page:0});s.input.value='';render(s);save(s);};s.controls.append(reset);
    s.result=el('p','rq-result');s.result.setAttribute('role','status');s.result.setAttribute('aria-live','polite');s.list=el('div','rq-list');
    const pages=el('div','rq-pages');s.prev=el('button','','上一页');s.next=el('button','','下一页');s.pageLabel=el('span');s.prev.onclick=()=>{s.page--;render(s);};s.next.onclick=()=>{s.page++;render(s);};pages.append(s.prev,s.pageLabel,s.next);s.pages=pages;
-   root.replaceChildren(head,s.digest,overview,s.controls,s.result,s.list,pages);s.ui=true;
+   s.intake=el('div');
+   root.replaceChildren(head,s.intake,s.digest,overview,s.controls,s.result,s.list,pages);s.ui=true;
   }
+  const intake=intakeStatus(queue,s.intake.querySelector('.rq-subscription-audit')?.open);
+  s.intake.replaceChildren(...(intake?[intake]:[]));
   const accounts=[...new Set([...(queue.items||[]),...(queue.retained_items||[])].map(a=>a.account).filter(Boolean))].sort();
   s.accountSelect.replaceChildren();for(const a of ['',...accounts]){const o=el('option','',a||'全部公众号');o.value=a;s.accountSelect.append(o);}
   render(s);
@@ -440,7 +443,6 @@ window.ReadingQueue = (() => {
   const q=s.queue,group=s.stage==='group_images',rows=group?s.images:q.source_gaps||[];
   const checked=group?rows.filter(a=>a.verified_copy):[];
   s.result.textContent=group?`${rows.length} 张群图未读全${checked.length?` · ${checked.length} 张已有同版结论`:''}`:`${rows.length} 个已授权来源有同步缺口 · 另有 ${q.unconfirmed_sources||0} 个来源用途待核查，未自动授权`;
-   const intake=intakeStatus(q);if(intake&&!group)s.list.append(intake);
   for(const a of [...checked,...rows.filter(a=>!a.verified_copy)]){
    const row=el('article','rq-item rq-gap-item'),copy=a.verified_copy;
    row.append(el('span','rq-badge',copy?'同版海报已核对 · 原图待补':group?'群图未读全':'本机历史未齐'),
