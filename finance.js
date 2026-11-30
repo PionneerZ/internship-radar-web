@@ -230,6 +230,7 @@ function platformScope(j,duties=''){
    return line('ecm','股权承销保荐（市场待核）');
   return line('equity-advisory','投行融资与财务顾问');
  case 'debt':
+   if(j.family==='发行人侧债务融资')return line('issuer-financing','发行人侧债务融资');
   if(/REITs?|ABS|资产证券化/i.test(name))return line('structured','ABS／REITs 结构融资');
   if(/科技创新(?:公司)?债|科创(?:公司)?债/.test(name)||
      /(?:发行|承销|申报|参与)[^。；\n]{0,22}(?:科技创新(?:公司)?债|科创(?:公司)?债)|(?:科技创新(?:公司)?债|科创(?:公司)?债)[^。；\n]{0,22}(?:发行|承销|项目)/.test(duties))return line('tech-debt','科技创新债券主承销');
@@ -243,7 +244,10 @@ function platformScope(j,duties=''){
   }
   if(/战略咨询|管理咨询|商业尽调/.test(name))return line('consulting','外部战略咨询／商业尽调');
   return line('strategy-check','战略咨询 · 咨询与实施分工待核');
- default:return /信用评级/.test(name)?line('credit-rating','信用评级'):line('adjacent','相邻业务 · 核对具体产出');
+  default:
+   if(j.family==='投后与资产运营')return line('property-operations','投后跟踪与资产运营');
+   if(j.family==='投融资分工待核')return line('investment-financing-mixed','投融资 · 核对实际主责');
+   return /信用评级/.test(name)?line('credit-rating','信用评级'):line('adjacent','相邻业务 · 核对具体产出');
  }
 }
 function assessPlatform(j,company,duties,now){
@@ -402,8 +406,12 @@ function renderInstitutionResearch(assessment){
   const method=INSTITUTION_RESEARCH.comparison_method;
   if(method){
    const details=el('details','institution-perspective');details.dataset.comparisonMethod=method.version;
-    const labels={article:'文章正文',recruiting:'招聘原文',audio_transcript:'全期音频转写',transcript_excerpt:'逐字稿摘读',metadata:'内容待核',restricted:'正文未取得'};
+     const labels={article:'文章正文',public_excerpt:'已读公开试读',recruiting:'招聘原文',audio_transcript:'全期音频转写',transcript_excerpt:'逐字稿摘读',metadata:'内容待核',restricted:'正文未取得'};
    details.append(el('summary','','方法怎么影响排序 · 查看原始材料'));
+    const corpus=method.method_coverage?.author_corpus;
+    if(corpus){
+     details.append(el('p','muted',`陈思炜原作索引（${corpus.date}） · 完整音轨 ${corpus.audio_full}/${corpus.audio_total} 段 · 未取得或音轨不完整 ${corpus.audio_unavailable} 段 · 待处理 ${corpus.audio_pending} 段 · 公开图文 ${corpus.article_full} 篇 · 公开摘读 ${corpus.article_partial} 篇 · 未取得图文 ${corpus.article_unavailable} 篇。下列原作列出实际采用的规则和核阅位置。`));
+    }
    for(const rule of method.rules){
     const row=el('p','');row.append(el('strong','',rule.title),'。'+rule.application);details.append(row);
    }
@@ -930,6 +938,7 @@ function financeAssessment(j,data,now){
    companyValue.selection==='backup'?{label:'备选',level:2,note:companyValue.reason}:
   !j.company||missing.has('company')||missing.has('role')?{label:'资料待补',level:1,note:'机构或具体岗位待核'}:
   multipleRoles?{label:'先核条件',level:3,note:'同一原文包含多岗，先核对各岗位职责'}:
+   j.family==='投融资分工待核'?{label:'先核条件',level:3,note:'同岗同时披露融资方案和投资判断，确认主责、投入时间及交付对象'}:
   !career.depth&&!depth||missing.has('duties')?{label:'资料待补',level:1,note:'JD 中尚无可确认的岗位职责'}:
   sales||!career.decisionWork?{label:'备选',level:2,note:sales?'销售或包含明确销售职责':career.limit}:
   !opening.current?{label:'旧线索',level:2,note:'近期没有核实在招，留在岗位列表'}:
@@ -951,7 +960,7 @@ function financeAssessment(j,data,now){
   skills:unprovenSkill?[...new Set([technical,english].filter(Boolean))]:[],conflicts,due};
 }
 
-const financeRankingVersion='chen-role-evidence-v3';
+const financeRankingVersion='chen-role-evidence-v4';
 
 function financeRanking({career,companyValue,platform,direct=[],transferable=[],hasEntry}){
  // Each level compares one kind of evidence. Repeated phrases cannot add weight.
@@ -1114,10 +1123,11 @@ const financeChoices=['优先评估','先核开放','值得冲刺','先核条件
 const decisionFocus=new Set(['ready','information_gaps','new_ready','open','today']);
 const careerDirections={
  buy:'买方投研与资配',quant:'量化与交易',investing:'一级与产业投资',
- equity:'股权投行与并购',debt:'债券承销与结构融资',strategy:'战略与咨询',sell:'券商研究',other:'相邻及其他岗位'
+ equity:'股权投行与并购',debt:'债务融资与承销',strategy:'战略与咨询',sell:'券商研究',other:'相邻及其他岗位'
 };
 
 function careerDirection(j){
+ if(j.family==='发行人侧债务融资')return 'debt';
  if(j.pool==='core')return ['买方投资研究','配置与基金','固收投资研究'].includes(j.family)?'buy':'sell';
  if(j.pool==='quant')return 'quant';
  if(j.pool==='primary')return j.family==='债券承销与结构融资'?'debt':j.family==='股权投行与并购'?'equity':'investing';
@@ -1129,7 +1139,7 @@ const careerPeerCriteria={
  quant:'区分因子策略、衍生品定价和指数产品。看模型、回测或规则由谁负责；指数服务不代表自营交易能力。',
  investing:'按投资阶段、行业和基金性质看已投或退出案例；做标的判断、尽调和投委会材料，比搜项目线索更接近决策。',
  equity:'IPO／再融资和并购重组分开。看同类成交记录、估值建模、交易结构和执行分工。',
- debt:'信用债、ABS 和 REITs 分开。看同类主承销或项目、信用分析、偿债测算及结构设计。',
+ debt:'先区分发行人、承销商和投资人，再核对信用债、ABS 或 REITs 的偿债测算、结构设计及委托分工。',
  strategy:'区分公司内部战略、外部咨询和执行支持。看实际业务决策、交付内容和负责边界，集团营收不替代团队证据。',
  sell:'按行业组比较覆盖深度、盈利预测和报告产出。只采纳对应研究岗位和团队的证据。',
  other:'评级、信托研究及后台支持业务不同，各自核对岗位产出与职业路径，保留为相邻备选。'
@@ -1149,7 +1159,7 @@ function peerMetric(a,b){
  return null;
 }
 
-const scopesNeedingDetail=new Set(['quant-check','strategy-check','adjacent','private-investment','fixed','fixed-credit-mixed','ecm','equity-advisory','debt']);
+const scopesNeedingDetail=new Set(['quant-check','strategy-check','adjacent','private-investment','fixed','fixed-credit-mixed','ecm','equity-advisory','debt','property-operations','investment-financing-mixed']);
 function careerBusinessKey(a){
  const scope=a.platform.scope.key;
  if(scopesNeedingDetail.has(scope))return '';
