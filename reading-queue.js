@@ -212,17 +212,19 @@ window.ReadingQueue = (() => {
   const detail=el('details','rq-subscription-audit');
   detail.open=Boolean(open);
    const connected=audit.accounts.filter(a=>a.listing_state==='latest').length;
-   detail.append(el('summary','',`${audit.from.slice(5,10).replace('-','月')}日起 · ${audit.accounts.length} 个公众号对账`),
-    el('p','',`本机原有 ${audit.local_articles} 篇 · 已确认漏收并补入 ${audit.recovered_articles} 篇 · 核对至 ${time(audit.checked_at)}`),
-     el('p','',`${connected}/${audit.accounts.length} 个号已接通最新推送检查。漏收总数待完整历史清单核定。`));
+    const missing=audit.observed_unindexed?` · 已确认漏收待补 ${audit.observed_unindexed} 篇`:'';
+    detail.append(el('summary','',`${audit.from.slice(5,10).replace('-','月')}日起 · ${audit.accounts.length} 个公众号对账`),
+     el('p','',`本机原有 ${audit.local_articles} 篇 · 已确认漏收并补入 ${audit.recovered_articles} 篇${missing} · 核对至 ${time(audit.checked_at)}`),
+     el('p','',`${connected}/${audit.accounts.length} 个号已核查封面推送。漏收总数待完整历史清单核定。`));
   const list=el('ul');
   for(const a of audit.accounts){
    const row=el('li');
    const local=a.local_articles?`本机 ${a.local_articles} 篇 · 最新 ${time(a.local_at)}`:'本机无记录';
     const recovered=`补入 ${a.recovered_articles} 篇`+(a.recovered_at?` · 最新 ${time(a.recovered_at)}`:'');
-    const latest=a.latest_check_at?`最新推送已查 ${time(a.latest_check_at)}`:a.listing_state==='identified'?'待验证推送接口':'待核对账号';
+     const latest=a.latest_check_at?`封面推送已查 ${time(a.latest_check_at)}`:a.listing_state==='identified'?'待验证推送接口':'待核对账号';
      row.append(el('strong','',a.name),el('span','',local),el('span','',recovered));
      if(a.known_articles>0)row.append(el('span','',`已知推送 ${a.complete_articles}/${a.known_articles} 篇已读全`));
+      if(a.observed_unindexed)row.append(el('span','rq-intake-warning',`已确认漏收待补 ${a.observed_unindexed} 篇`));
      row.append(el('span','',latest));
    list.append(row);
   }
