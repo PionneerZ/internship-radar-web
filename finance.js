@@ -880,6 +880,10 @@ function financeAssessment(j,data,now){
   /模型|定价|随机过程/.test(skill)?'建模或定价能力待核':englishGate.test(skill)?'JD 英语门槛待核':
   /Bloomberg|彭博/i.test(skill)?'金融终端熟练度待核':/Wind|万德/i.test(skill)?'Wind 熟练度待核':'JD 要求的专业技能或经历待核'):'';
  const specialist=unprovenSkill&&Boolean(technical||specialistEnglish.test(skill));
+  const hardUnknown=conditions.find(c=>c.state==='未知'&&c.quote&&c.name!=='实习地点'&&c.name!=='银行专业岗开关'&&
+   (c.name!=='毕业届别'||j.cohort)&&requirementClauses([c.quote]).some(line=>!preferredCondition.test(line)));
+  const hasEntry=Boolean(j.application_url||j.emails?.length);
+  const reviewCondition=gap||(hardUnknown?hardUnknown.name+'待核':!hasEntry?'投递入口待核':'');
  const multipleRoles=/(?:岗|实习生)\s*[/／、及和]\s*[^。]{2,28}(?:岗|实习生)/.test(j.title)&&
   /如应聘|岗位[一二三四1-4]|分别招聘/.test(j.original||'');
  const locationCheck=place.flexible?'到岗安排待核':'实习地点待核';
@@ -914,9 +918,11 @@ function financeAssessment(j,data,now){
   !opening.open?{label:'先核开放',level:4,tier:'verify',note:'岗位工作有证据，待确认是否仍招'}:
   career.pathway.rank===-1?{label:'先核条件',level:4,tier:'verify',note:'官方 JD 写明无正式岗通道，按实习产出衡量'}:
   specialist||place.remoteOnly&&data.profile.remote==null?{label:'值得冲刺',level:4,tier:'verify',note:gap||'确认可接受的远程安排'}:
+   reviewCondition?{label:'先核条件',level:4,tier:'verify',note:reviewCondition}:
   {label:'优先评估',level:5,tier:'recommend',note:'官方在招；有实际分析产出，相关业务线为'+platform.label};
  const due=Number(opening.open&&opening.internship&&opening.deadline>=now&&opening.deadline-now<=3*86400000);
- return {j,company,companyValue,namedTeam,choice,type,nature,work,secondary,mixed,depth,fit,direct,transferable,platform,institution,businessStrength,businessProofs,teamProof,mentoring,career,
+  const ranking=financeRanking({career,companyValue,platform,direct,transferable,hasEntry});
+  return {j,company,companyValue,namedTeam,choice,type,nature,work,secondary,mixed,depth,fit,direct,transferable,platform,institution,businessStrength,businessProofs,teamProof,mentoring,career,ranking,
   opening,place,checks,schedule,cohort:unknownCohort?cohort:null,
   skills:unprovenSkill?[...new Set([technical,english].filter(Boolean))]:[],conflicts,due};
 }
@@ -941,8 +947,26 @@ function careerValueDifference(a,b){
  return null;
 }
 
-function compareCareerValue(a,b){
- return careerValueDifference(a,b)?.difference||0;
+const financeRankingVersion='jd-evidence-v2';
+function financeRanking({career,companyValue,platform,direct,transferable,hasEntry}){
+ // Use the strongest role-scoped evidence once. Company and business grades still gate the shortlist.
+ const factors=[
+  [career.decisionWork?30:career.depth===1?10:0,career.decisionWork?'JD 有实质分析交付':'JD 有相关职责线索'],
+  [career.owned?9:0,'JD 明确负责的分析产出'],
+  [career.decisionUse?7:0,'JD 写明交付对象'],
+  [platform.grade===2?10:0,'对应业务线有实证'],
+  [career.decisionWork?(direct.length?8:transferable.length?3:0):0,direct.length?'经历直接相关':'已有方法可迁移'],
+  [career.pathway.rank===2?5:0,'JD 写明正式岗通道'],
+  [companyValue.grade>=2?(companyValue.grade===3?6:3):0,'公司在对应招聘市场有依据'],
+  [hasEntry?4:0,'已取得投递入口']
+ ];
+ const score=factors.reduce((total,[points])=>total+points,0);
+ const reasons=factors.filter(([points])=>points>0).slice(0,4).map(([,reason])=>reason);
+ return {score,reasons};
+}
+
+function recommendationReason(a){
+ return [a.due&&'已核在招且 3 天内截止',...a.ranking.reasons].filter(Boolean).join(' · ');
 }
 
 const comparisonLabels={company:'公司依据待补',business:'业务依据待补',duties:'岗位分工待核',comparable:'已具备比较依据',excluded:'备选或范围外'};
@@ -982,7 +1006,8 @@ function financeRecommendationAudit(data,now){
    current:a.opening.current===true,closed:Boolean(a.opening.closed),
     comparison:comparison.state,comparison_next:comparison.next,comparison_lead:lead?.state||null,lead_next:lead?.next||null,
   owned_output:a.career.owned,decision_recipient:a.career.decisionUse,
-  method_version:comparisonMethod?.version||null,role_case:a.career.roleCase?.id||null,
+   method_version:comparisonMethod?.version||null,role_case:a.career.roleCase?.id||null,
+   ranking_version:financeRankingVersion,ranking_score:a.ranking.score,ranking_basis:recommendationReason(a),
   role_evidence:a.career.decisionWork?a.career.evidence:null,
   role_next:a.career.roleCase&&!a.career.decisionWork?a.career.limit:null
   };
@@ -992,8 +1017,8 @@ function financeRecommendationAudit(data,now){
 function compareFinance(a,b){
  return b.choice.level-a.choice.level||Number(a.career.backup)-Number(b.career.backup)||
    Number(b.opening.open&&b.opening.internship)-Number(a.opening.open&&a.opening.internship)||
-   compareCareerValue(a,b)||Number(b.opening.current)-Number(a.opening.current)||
-  b.due-a.due||
+    Number(b.opening.current)-Number(a.opening.current)||b.due-a.due||
+   (a.due&&b.due?a.opening.deadline-b.opening.deadline:0)||b.ranking.score-a.ranking.score||
   (b.opening.seen||0)-(a.opening.seen||0)||a.j.id.localeCompare(b.j.id);
 }
 
@@ -1285,6 +1310,14 @@ function shortlistRepostKey(a){
  return JSON.stringify([employer,role,role.includes(team)?'':team,cities,compact(j.cohort),compact(j.internship_type),duties]);
 }
 
+function shortlistAlternate(recommended){
+ const [first,second]=recommended;
+ if(!second||second.company!==first.company)return second;
+ const comparableScore=6;
+ return recommended.find(a=>a.company!==first.company&&a.due===second.due&&
+  second.ranking.score-a.ranking.score<=comparableScore)||second;
+}
+
 function renderCareerShortlist(target,assessment,scoped){
  const selected=$('direction').value;
  const byDirection=new Map(Object.keys(careerDirections).map(key=>[key,[]]));
@@ -1298,15 +1331,16 @@ function renderCareerShortlist(target,assessment,scoped){
    if(seenReposts.has(key))return false;
    seenReposts.add(key);return true;
   });
-  return {key,rows,count:rows.length,recommended:distinct.filter(a=>a.choice.tier==='recommend'),
-   watch:distinct.filter(a=>a.choice.tier==='verify'),leads:distinct.filter(a=>comparisonLead(a))};
+   const recommended=distinct.filter(a=>a.choice.tier==='recommend');
+   return {key,rows,count:rows.length,recommended,alternate:shortlistAlternate(recommended),
+    watch:distinct.filter(a=>a.choice.tier==='verify'),leads:distinct.filter(a=>comparisonLead(a))};
  });
  const itemsFor=rows=>rows.slice(0,2).map(a=>[
-  a.j.id,a.j.title,a.company,a.namedTeam,a.place.where,priorityOpening(a),a.career.evidence,a.career.decisionUse,priorityNext(a),a.career.pathway.text,
+   a.j.id,a.j.title,a.company,a.namedTeam,a.place.where,priorityOpening(a),a.career.evidence,a.career.decisionUse,priorityNext(a),a.career.pathway.text,recommendationReason(a),
     a.institution?.asOf,a.companyValue.grade,a.companyValue.reason,a.companyValue.url,a.platform.grade,a.platform.scope.key,a.platform.note,comparisonLead(a),
     (a.j.sources||[]).map(source=>ReadingQueue.sourceLabel(source,PRODUCT))]);
- const signature=JSON.stringify([comparisonMethod?.version,selected,groups.map(({key,count,recommended,watch,leads,rows})=>[
-    key,count,recommended.length,watch.length,leads.length,itemsFor(recommended),itemsFor(watch),itemsFor(leads),
+  const signature=JSON.stringify([comparisonMethod?.version,selected,groups.map(({key,count,recommended,alternate,watch,leads,rows})=>[
+     key,count,recommended.length,watch.length,leads.length,itemsFor([recommended[0],alternate].filter(Boolean)),itemsFor(watch),itemsFor(leads),
    rows.map(a=>[a.j.id,a.choice.label,a.opening.current,a.opening.open,a.companyValue.grade,a.platform.grade,a.career.decisionWork])])]);
  const totals=groups.reduce((out,g)=>({recommended:out.recommended+g.recommended.length,watch:out.watch+g.watch.length,
   leads:out.leads+g.leads.length}),{recommended:0,watch:0,leads:0});
@@ -1347,7 +1381,7 @@ function renderCareerShortlist(target,assessment,scoped){
   return entry;
  };
  target.replaceChildren(...groups.map(group=>{
-   const {key,count,recommended,watch,leads,rows}=group;
+   const {key,count,recommended,alternate,watch,leads,rows}=group;
   const section=el('section','career-list');
   section.dataset.careerDirection=key;
   const heading=el('div','career-heading'),filter=el('button','career-filter',selected===key?'清除方向':'看 '+count+' 条');
@@ -1389,9 +1423,9 @@ function renderCareerShortlist(target,assessment,scoped){
      }
     }
    }
-  if(recommended.length>1){
+   if(alternate){
    const more=el('details','career-more');
-   more.append(el('summary','','同方向另一条首推 · 共 '+recommended.length+' 条'),entryFor(recommended[1]));
+    more.append(el('summary','','同方向另一条首推 · 共 '+recommended.length+' 条'),entryFor(alternate));
    section.append(more);
   }
   const moreWatch=watch.slice(recommended.length?0:1);
@@ -1454,7 +1488,7 @@ function renderPriorityPanel(assessment,scoped,directional){
  if($('period').value!=='all')summary.push($('period').selectedOptions[0].text);
  panel.querySelector('.priority-summary').textContent=summary.join(' · ');
   const payCount=scoped.filter(j=>assessment.get(j.id).career.compensation.quote).length;
- panel.querySelector('.career-pay-note').textContent='先比较公司认可度，再看业务和实际职责。认可待核的公司不进首推；奖项、承销量、实习日薪不能代替职业回报。'+(payCount?
+  panel.querySelector('.career-pay-note').textContent='首推须核实在招、关键条件、机构和业务。先看临近已知截止的岗位，同等状态下比较 JD 交付、业务依据和经历匹配。'+(payCount?
   '同团队、同届的正式岗固定薪酬有 '+payCount+' 条可核对，见岗位详情。':'同团队、同届的正式岗薪酬暂未核实。');
  for(const button of panel.querySelectorAll('[data-priority-filter]')){
   const key=button.dataset.priorityFilter,count=key?(counts.get(key)||0):directional.length;
@@ -1585,6 +1619,8 @@ function renderFinancePriority(a){
   row.append(el('dt','',label),value);
   rows.append(row);
  };
+  const rankBasis=recommendationReason(a);
+  if(rankBasis&&a.choice.level>0)add('排序依据',el('p','',rankBasis));
  const workQuotes=[...new Set([workQuote(a),...a.work.map(e=>e.quote)].filter(Boolean))].slice(0,3);
  if(a.mixed&&a.secondary.length)workQuotes.push(a.secondary.find(quote=>!workQuotes.includes(quote))||a.secondary[0]);
  const roleMethod=roleMethodDetails(a);
