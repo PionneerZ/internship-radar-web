@@ -280,7 +280,7 @@ window.ReadingQueue = (() => {
    function select(key,label,options){const box=el('label','',label),n=el('select');n.id=root.id+'-'+key;n.setAttribute('aria-label',label);for(const [v,t] of options){const o=el('option','',t);o.value=v;n.append(o);}n.onchange=()=>setFilter(s,key,n.value);box.append(n);s.controls.append(box);s[key+'Select']=n;}
    select('period','时间范围',[['week','近七天'],['all','全部保留记录'],['retained','七天以前']]);
    select('topic','线索方向',[['','全部方向'],...Object.entries(topics)]);
-   select('stage','处理状态',[['priority','优先补读'],['sample','限量抽查'],['direction','已归类 · 原文待补'],['filtered','已筛除'],['pending','全部待补读'],['body','正文待补'],['official','官方 JD 已核实'],['card_evidence','卡片有职责或条件'],['formal_review','正式招聘线索'],['blocked','实际读取受阻'],['partial','已有正文片段'],...Object.entries(stages),['group_images','群图片缺口'],['sources','来源同步缺口']]);
+   select('stage','处理状态',[['priority','优先补读'],['recovered','补回的推送'],['sample','限量抽查'],['direction','已归类 · 原文待补'],['filtered','已筛除'],['pending','全部待补读'],['body','正文待补'],['official','官方 JD 已核实'],['card_evidence','卡片有职责或条件'],['formal_review','正式招聘线索'],['blocked','实际读取受阻'],['partial','已有正文片段'],...Object.entries(stages),['group_images','群图片缺口'],['sources','来源同步缺口']]);
    select('account','公众号',[['','全部公众号']]);
    const box=el('label','rq-search','搜索标题或已读片段');s.input=el('input');s.input.type='search';s.input.placeholder='产品、投研、实习汇总…';s.input.value=s.query;s.input.oninput=()=>setFilter(s,'query',s.input.value);box.append(s.input);s.controls.append(box);
    const reset=el('button','','重置');reset.onclick=()=>{Object.assign(s,{period:'week',stage:'priority',topic:'',account:'',query:'',page:0});s.input.value='';render(s);save(s);};s.controls.append(reset);
@@ -363,6 +363,7 @@ window.ReadingQueue = (() => {
   const stageMatches=a=>{
    switch(s.stage){
     case 'priority':return priority(a);
+    case 'recovered':return a.client_recovered===true;
     case 'pending':return pending(a);
     case 'body':return pending(a)&&a.stage!=='images';
     case 'direction':return direction(a);
@@ -409,6 +410,9 @@ window.ReadingQueue = (() => {
   foot.append(el('span','rq-topic',role?[role.label,role.cities.join(' / ')||'地点待确认'].join(' · '):a.topics.map(t=>topics[t]).join(' / ')));
   for(const match of a.official_matches||[]){const jd=el('a','rq-existing-jd','查看官方 JD');jd.href=jobLink(match);actions.append(jd);}
   if(hint?.job_id&&!a.official_matches?.some(m=>m.job_id===hint.job_id)){const jd=el('a','rq-existing-jd','看已收录 JD');jd.href=jobLink(hint);actions.append(jd);}
+  if(s.queue.saved_article_view&&(a.excerpt_kind==='body'||a.stage==='complete'&&a.image_count)&&/^[a-f0-9]{16}$/.test(a.id)){
+   const savedBody=el('a','rq-existing-jd','查看已保存正文');savedBody.href='/article/'+a.id;actions.append(savedBody);
+  }
   actions.append(originalLink(a,'打开原文 ↗'));foot.append(actions);row.append(foot);
   const detail=el('details','rq-task-detail');detail.open=s.opened.has(a.id);detail.ontoggle=()=>{if(detail.open)s.opened.add(a.id);else s.opened.delete(a.id);};detail.append(el('summary','','处理记录'),el('p','',`实际访问 ${a.attempt_count} 次 · 最近尝试 ${time(a.last_attempt_at)}`),el('p','',`文章首发 ${time(a.published_at)} · 来源记录 ${time(a.seen_at)}，两者不等同。`));
   if(action.optional_action)detail.append(el('p','',action.optional_action));detail.append(el('p','rq-muted','方向按标题和介绍提示，内容完整后再核对岗位。打开链接不会把任务自动标记为已读。'));row.append(detail);return row;
