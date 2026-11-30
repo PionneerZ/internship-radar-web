@@ -204,6 +204,25 @@ window.ReadingQueue = (() => {
   return (Number.isFinite(discovered)&&chinaDate(discovered)===chinaDate(Date.now()))||
     (deadline>=0&&deadline<=7*86400000)||(Number.isFinite(changed)&&chinaDate(changed)===chinaDate(Date.now()));
  }
+ function intakeStatus(queue){
+  if(!queue?.intake)return null;
+  const q=queue,i=q.intake,w=q.independent;
+  const line=el('div','rq-intake');line.setAttribute('aria-label','微信来源与正文状态');
+  line.append(el('strong','','微信采集 '+time(i.collected_at)),
+   el('span','',`群聊最新 ${time(i.group_at)} · 本机公众号最新 ${time(i.account_at)} · 近七天 ${i.accounts_with_messages}/${i.account_total} 个号入库`));
+  if(i.feed_gap)line.append(el('span','rq-intake-warning','微信订阅列表有更新，已跟踪公众号本机入库落后。'));
+  if(Date.parse(q.cooldown_until)>Date.now())line.append(el('span','rq-intake-warning','微信正文等待访问验证 · 下次检查 '+time(q.cooldown_until)));
+  if(w?.connection==='login_required'||q.local_login){
+   line.append(el('span','rq-intake-warning','微信读书补读待登录'));
+   if(q.local_login==='/settings/reading'){
+    const login=el('a','','连接微信读书');login.href=q.local_login;line.append(login);
+   }
+  }else if(w?.blocked_reason){
+   const labels={restricted:'微信读书访问受限',limited:'微信读书等待访问限制解除',temporary:'微信读书暂时无法读取'};
+   line.append(el('span','rq-intake-warning',labels[w.blocked_reason]+(w.next_due?' · 下次检查 '+time(w.next_due):'')));
+  }
+  return line;
+ }
   function decisions(root,queue,jobs,images,onAction,{board,activeKey='',isOpen=decisionOpen}={}){
   if(!root)return;
    jobs=jobs.filter(j=>decisionInWindow(j,board));
@@ -226,6 +245,7 @@ window.ReadingQueue = (() => {
    const heading=el('div','rq-decision-heading');
    heading.append(el('strong','','日常速览'),el('span','','岗位与优先补读 · 近七天'));
    root.replaceChildren(heading);
+   const intake=intakeStatus(queue);if(intake)root.append(intake);
   for(const [key,label,count,hint] of entries){
    const b=el('button','rq-decision');b.type='button';b.dataset.decision=key;
     if(!['pending','gaps'].includes(key))b.setAttribute('aria-pressed',String(key===activeKey));
@@ -396,6 +416,7 @@ window.ReadingQueue = (() => {
   const q=s.queue,group=s.stage==='group_images',rows=group?s.images:q.source_gaps||[];
   const checked=group?rows.filter(a=>a.verified_copy):[];
   s.result.textContent=group?`${rows.length} 张群图未读全${checked.length?` · ${checked.length} 张已有同版结论`:''}`:`${rows.length} 个已授权来源有同步缺口 · 另有 ${q.unconfirmed_sources||0} 个来源用途待核查，未自动授权`;
+   const intake=intakeStatus(q);if(intake&&!group)s.list.append(intake);
   for(const a of [...checked,...rows.filter(a=>!a.verified_copy)]){
    const row=el('article','rq-item rq-gap-item'),copy=a.verified_copy;
    row.append(el('span','rq-badge',copy?'同版海报已核对 · 原图待补':group?'群图未读全':'本机历史未齐'),
