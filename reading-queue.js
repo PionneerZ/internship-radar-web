@@ -200,7 +200,7 @@ window.ReadingQueue = (() => {
   if(!decisionReady(j))return false;
    const discovered=jobTime(j.first_discovered_at||j.first_seen_at);
   const deadline=Date.parse((j.deadline||'')+'T23:59:59+08:00')-Date.now();
-   const changed=jobTime(j.changes?.at(-1)?.at);
+   const changed=jobTime(j.changes?.[j.changes.length-1]?.at);
   return (Number.isFinite(discovered)&&chinaDate(discovered)===chinaDate(Date.now()))||
     (deadline>=0&&deadline<=7*86400000)||(Number.isFinite(changed)&&chinaDate(changed)===chinaDate(Date.now()));
  }

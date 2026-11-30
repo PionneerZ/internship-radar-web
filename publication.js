@@ -1,5 +1,27 @@
 'use strict';
-window.RadarPublication={update(s){
+window.RadarPublication={
+ async read(name){
+  const embedded=document.getElementById('publication-initial-'+name);
+  if(embedded){
+   embedded.remove();
+   return {ok:true,status:200,json:async()=>JSON.parse(embedded.textContent)};
+  }
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),12000);
+  try{
+   const response=await fetch('./data/'+name+'.json',{cache:'no-store',signal:controller.signal});
+   if(!response.ok)throw Error('快照暂时无法更新（'+response.status+'）');
+   const data=await response.json();
+   return {ok:true,status:response.status,json:async()=>data};
+  }finally{clearTimeout(timer)}
+ },
+ markUnavailable(){
+  for(const id of ['status','runtime']){
+   const el=document.getElementById(id);
+   if(el)el.textContent='暂时无法检查新快照 · 已保留页面上的结果';
+  }
+ },
+ update(s){
  const box=document.getElementById('publication-status');if(!box)return;
  const at=new Date(s.snapshot_at),collected=new Date(s.collected_at||''),age=Date.now()-at.getTime(),sourceAge=Date.now()-collected.getTime(),stale=!Number.isFinite(age)||age>3600000||!Number.isFinite(sourceAge)||sourceAge>3600000;
  const label=Number.isFinite(at.getTime())?at.toLocaleString('zh-CN',{hour12:false}):'时间未知';
