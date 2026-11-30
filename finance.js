@@ -261,6 +261,10 @@ function platformScope(j,duties=''){
   default:
    if(j.family==='投后与资产运营')return line('property-operations','投后跟踪与资产运营');
    if(j.family==='投融资分工待核')return line('investment-financing-mixed','投融资 · 核对实际主责');
+   if(j.family==='投行分工待核')return line('ibd-role-check','股债项目承做 · 核对实际分工');
+   if(j.family==='基金产品运营')return line('fund-product-operations','基金产品研究与运营');
+   if(j.family==='法律与合规支持')return line('transaction-legal-support','交易法律与合规支持');
+   if(j.family==='企业融资与财务支持')return line('corporate-finance-support','企业融资与财务支持');
    return /信用评级/.test(name)?line('credit-rating','信用评级'):line('adjacent','相邻业务 · 核对具体产出');
  }
 }
@@ -965,6 +969,7 @@ function financeAssessment(j,data,now){
   !j.company||missing.has('company')||missing.has('role')?{label:'资料待补',level:1,note:'机构或具体岗位待核'}:
   multipleRoles?{label:'先核条件',level:3,note:'同一原文包含多岗，先核对各岗位职责'}:
    j.family==='投融资分工待核'?{label:'先核条件',level:3,note:'同岗同时披露融资方案和投资判断，确认主责、投入时间及交付对象'}:
+   j.family==='投行分工待核'?{label:'先核条件',level:3,note:'同一招聘包含股债项目，确认实际分配的项目、工作占比和交付'}:
    j.family==='金融市场分工待核'?{label:'先核条件',level:3,note:'根据原文确认主要交易对象、岗位分工和交付对象'}:
   !career.depth&&!depth||missing.has('duties')?{label:'资料待补',level:1,note:'JD 中尚无可确认的岗位职责'}:
   sales||!career.decisionWork?{label:'备选',level:2,note:sales?'销售或包含明确销售职责':career.limit}:
@@ -987,7 +992,7 @@ function financeAssessment(j,data,now){
   skills:unprovenSkill?[...new Set([technical,english].filter(Boolean))]:[],conflicts,due};
 }
 
-const financeRankingVersion='chen-role-evidence-v8';
+const financeRankingVersion='chen-role-evidence-v9';
 
 function financeRanking({career,companyValue,platform,direct=[],transferable=[],hasEntry}){
  // Each level compares one kind of evidence. Repeated phrases cannot add weight.
