@@ -48,7 +48,7 @@ async function connect() {
     if (!readiness.ok || (await readiness.json()).ready !== true || controller.signal.aborted) throw new Error('gateway');
     location.replace(`${target.origin}/login#code=${encodeURIComponent(target.ticket)}`);
   } catch (error) {
-    if (pairKey) {
+    if (pairKey && attempt === controller) {
       statusText.textContent = error.name === 'OperationError'
         ? '此设备的绑定已失效，请在电脑的「手机实时版」重新扫码。'
         : '个人实时连接暂时不可用。可以查看最近发布的看板，稍后重新连接。';
@@ -63,6 +63,7 @@ async function connect() {
 retryButton.addEventListener('click', connect);
 unpairButton.addEventListener('click', () => {
   attempt?.abort();
+  attempt = null;
   pairKey = '';
   localStorage.removeItem(storageKey);
   statusText.textContent = unpaired;
@@ -70,17 +71,23 @@ unpairButton.addEventListener('click', () => {
   unpairButton.hidden = true;
 });
 
-const suppliedKey = new URLSearchParams(location.hash.slice(1)).get('pair');
-if (suppliedKey !== null) history.replaceState(null, '', location.pathname + location.search);
-try {
-  if (suppliedKey && /^[a-zA-Z0-9_-]{43}$/.test(suppliedKey)) localStorage.setItem(storageKey, suppliedKey);
-  pairKey = localStorage.getItem(storageKey) || '';
-  if (pairKey) {
-    unpairButton.hidden = false;
-    connect();
-  } else {
-    statusText.textContent = unpaired;
+function readBinding() {
+  const suppliedKey = new URLSearchParams(location.hash.slice(1)).get('pair');
+  if (suppliedKey !== null) history.replaceState(null, '', location.pathname + location.search);
+  try {
+    if (suppliedKey && /^[a-zA-Z0-9_-]{43}$/.test(suppliedKey) && suppliedKey !== pairKey) {
+      attempt?.abort();
+      attempt = null;
+      localStorage.setItem(storageKey, suppliedKey);
+    }
+    pairKey = localStorage.getItem(storageKey) || '';
+    unpairButton.hidden = !pairKey;
+    if (pairKey) connect();
+    else statusText.textContent = unpaired;
+  } catch {
+    statusText.textContent = '浏览器无法保存绑定。请在常用浏览器中打开，再用电脑的「手机实时版」扫码。';
   }
-} catch {
-  statusText.textContent = '浏览器无法保存绑定。请在常用浏览器中打开，再用电脑的「手机实时版」扫码。';
 }
+
+window.addEventListener('hashchange', readBinding);
+readBinding();
