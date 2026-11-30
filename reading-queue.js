@@ -231,21 +231,33 @@ window.ReadingQueue = (() => {
   detail.append(list);
   return detail;
  }
- function intakeStatus(queue,openAudit){
+ function groupAudit(g,open){
+  const since=g.from.slice(5,10).replace('-','月');
+  const observed=`${since}日起 · ${g.groups} 个群本机 ${g.local_messages} 条消息`;
+  if(!Number.isInteger(g.articles_total)){
+   return el('span','',g.sync_gaps?`${observed} · ${g.sync_gaps} 个群等待同步`:observed);
+  }
+  const detail=el('details','rq-group-audit');
+  detail.open=Boolean(open);
+  const waiting=g.articles_total-g.articles_complete-g.articles_originals_ocr_pending;
+  detail.append(
+   el('summary','',`${observed} · 群内文章 ${g.articles_complete}/${g.articles_total} 篇已读全`),
+   el('p','',`待取得完整正文或原图 ${waiting} 篇 · 原图已保存、识别未完 ${g.articles_originals_ocr_pending} 篇`),
+   el('p','',`群图片 ${g.image_complete}/${g.image_total} 张原图已识别 · 仅缩略图 ${g.image_thumbnail_only} 张`),
+   el('p','',g.sync_gaps?`${g.sync_gaps} 个群有新会话待同步。统计来自已同步至本机的消息。`:'统计来自已同步至本机的消息。'));
+  return detail;
+ }
+ function intakeStatus(queue,previous){
   if(!queue?.intake)return null;
   const q=queue,i=q.intake,w=q.independent;
   const line=el('div','rq-intake');line.setAttribute('aria-label','微信来源与正文状态');
   line.append(el('strong','','微信采集 '+time(i.collected_at)),
    el('span','',`群聊最新 ${time(i.group_at)} · 本机公众号最新 ${time(i.account_at)} · 近七天 ${i.accounts_with_messages}/${i.account_total} 个号入库`));
-   if(i.group_audit){
-    const g=i.group_audit;
-    const observed=`${g.from.slice(5,10).replace('-','月')}日起 · ${g.groups} 个群已读取本机 ${g.local_messages} 条消息`;
-    line.append(el('span','',g.sync_gaps?`${observed} · ${g.sync_gaps} 个群等待同步`:observed));
-   }
+  if(i.group_audit)line.append(groupAudit(i.group_audit,previous.querySelector('.rq-group-audit')?.open));
   if(i.subscription_feed_at)line.append(el('span','','微信订阅列表最近更新 '+time(i.subscription_feed_at)));
   if(i.feed_gap)line.append(el('span','rq-intake-warning','微信订阅列表有更新，已跟踪公众号本机入库落后。'));
   if(i.recovered_articles)line.append(el('span','',`从微信原文补回 ${i.recovered_articles} 篇 · 最新 ${time(i.recovered_at)}`));
-  if(i.subscription_audit)line.append(subscriptionAudit(i.subscription_audit,openAudit));
+  if(i.subscription_audit)line.append(subscriptionAudit(i.subscription_audit,previous.querySelector('.rq-subscription-audit')?.open));
   if(Date.parse(q.cooldown_until)>Date.now())line.append(el('span','rq-intake-warning','微信正文等待访问验证 · 下次检查 '+time(q.cooldown_until)));
   if(w?.connection==='login_required'||q.local_login){
    line.append(el('span','rq-intake-warning','微信读书补读待登录'));
@@ -279,9 +291,9 @@ window.ReadingQueue = (() => {
   const active=document.activeElement?.dataset.decision;
    const heading=el('div','rq-decision-heading');
    heading.append(el('strong','','日常速览'),el('span','','岗位与补读 · 近七天'));
-   const openAudit=root.querySelector('.rq-subscription-audit')?.open;
+    const intake=intakeStatus(queue,root);
    root.replaceChildren(heading);
-   const intake=intakeStatus(queue,openAudit);if(intake)root.append(intake);
+    if(intake)root.append(intake);
   for(const [key,label,count,hint] of entries){
    const b=el('button','rq-decision');b.type='button';b.dataset.decision=key;
     if(!['pending','gaps'].includes(key))b.setAttribute('aria-pressed',String(key===activeKey));
@@ -326,7 +338,7 @@ window.ReadingQueue = (() => {
    s.intake=el('div');
    root.replaceChildren(head,s.intake,s.catalog,s.digest,overview,s.controls,s.result,s.list,pages);s.ui=true;
   }
-  const intake=intakeStatus(queue,s.intake.querySelector('.rq-subscription-audit')?.open);
+  const intake=intakeStatus(queue,s.intake);
   s.intake.replaceChildren(...(intake?[intake]:[]));
   const accounts=[...new Set([...(queue.items||[]),...(queue.retained_items||[]),...(queue.retained_completed||[])].map(a=>a.account).filter(Boolean))].sort();
   s.accountSelect.replaceChildren();for(const a of ['',...accounts]){const o=el('option','',a||'全部公众号');o.value=a;s.accountSelect.append(o);}

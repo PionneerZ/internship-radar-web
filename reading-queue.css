@@ -61,9 +61,9 @@
 .rq-intake strong{color:var(--text)}
 .rq-intake-warning{font-weight:650;color:var(--text)}
 .rq-intake a{color:var(--accent);text-decoration:underline}
-.rq-subscription-audit{flex-basis:100%;min-width:0}
-.rq-subscription-audit summary{cursor:pointer;color:var(--text);width:fit-content}
-.rq-subscription-audit p{margin:6px 0}
+.rq-intake details{flex-basis:100%;min-width:0}
+.rq-intake summary{cursor:pointer;color:var(--text);width:fit-content}
+.rq-intake details p{margin:6px 0}
 .rq-subscription-audit ul{padding:0;margin:6px 0;list-style:none}
 .rq-subscription-audit li{display:flex;flex-wrap:wrap;gap:0 10px;padding:4px 0;overflow-wrap:anywhere}
 .rq-subscription-audit li strong{min-width:min(10rem,100%)}
