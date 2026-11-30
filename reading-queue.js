@@ -327,7 +327,7 @@ window.ReadingQueue = (() => {
   s.queue=queue;s.images=images;
   if(!s.ui){
    root.classList.add('reading-queue');
-   const head=el('div','rq-heading'),title=el('div');s.heading=el('h2');title.append(s.heading,el('p','rq-muted','先补有用的正文和图片，汇总和方向不明的材料限量抽查。'));s.updated=el('span','rq-muted');head.append(title,s.updated);
+   const head=el('div','rq-heading'),title=el('div');s.heading=el('h2');title.append(s.heading,el('p','rq-muted','后台按优先级补齐正文和原图，历史和方向待查的材料也会持续处理。'));s.updated=el('span','rq-muted');head.append(title,s.updated);
    s.capacity=el('section','rq-capacity');s.capacity.setAttribute('aria-label','原文覆盖与读全进度');
    const ledger=el('details','rq-ledger');s.screening=el('div','rq-digest rq-screening');ledger.append(el('summary','','查看分流记录与原文覆盖'),s.screening,s.capacity);
    s.schedule=el('details','rq-schedule');s.scheduleTitle=el('summary');s.batchHelp=el('div','rq-batch-help');s.schedule.append(s.scheduleTitle,s.batchHelp);s.digest=el('div','rq-digest');
@@ -485,7 +485,7 @@ window.ReadingQueue = (() => {
   const h=el('h3');h.append(originalLink(a,a.title||'标题尚未取得'));row.append(h);
   if(a.official_matches?.length)row.append(el('p','rq-official','官方原帖已核实 · 微信转载仍未读全'));
   row.append(el('p','rq-next-action',action.next_action));
-  const note=action.retry_at?retry(action.retry_at):action.blocker==='image_review'?'等待新增原图或有效复核，不重复空跑 OCR':a.stage==='complete'?'岗位状态以最新原文为准':filtered(a)||a.stage==='location_skipped'?'已保留来源记录':a.read_priority==='sample'?'保留少量抽查名额':'后台保留任务，等待可处理条件';
+   const note=action.retry_at?retry(action.retry_at):action.blocker==='image_review'?'等待新增原图或有效复核，不重复空跑 OCR':a.stage==='complete'?'岗位状态以最新原文为准':filtered(a)||a.stage==='location_skipped'?'已保留来源记录':action.blocker==='metadata_sample'?'保留少量抽查名额':'后台保留任务，等待可处理条件';
   row.append(el('p','rq-retry',note));
   for(const gap of action.image_gaps||[])row.append(el('span','rq-gap-tag',`第 ${gap.number} 张 · ${gap.reason}`));
   const hint=a.card_evidence,evidence=el('div','rq-evidence');
