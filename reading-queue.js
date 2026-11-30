@@ -207,14 +207,17 @@ window.ReadingQueue = (() => {
  function subscriptionAudit(audit,open){
   const detail=el('details','rq-subscription-audit');
   detail.open=Boolean(open);
+   const connected=audit.accounts.filter(a=>a.listing_state==='latest').length;
   detail.append(el('summary','',`${audit.from.slice(5,10).replace('-','月')}日起 · ${audit.accounts.length} 个公众号对账`),
-   el('p','',`本机原有 ${audit.local_articles} 篇 · 已确认漏收并补入 ${audit.recovered_articles} 篇 · 核对至 ${time(audit.checked_at)}`),
-   el('p','','目前只能核对本机记录与已获取的原推送。微信侧完整推送清单未取得，漏收总数待核定。'));
+    el('p','',`本机原有 ${audit.local_articles} 篇 · 已确认漏收并补入 ${audit.recovered_articles} 篇 · 核对至 ${time(audit.checked_at)}`),
+    el('p','',`${connected}/${audit.accounts.length} 个号已接通最新推送检查。漏收总数待完整历史清单核定。`));
   const list=el('ul');
   for(const a of audit.accounts){
    const row=el('li');
    const local=a.local_articles?`本机 ${a.local_articles} 篇 · 最新 ${time(a.local_at)}`:'本机无记录';
-   row.append(el('strong','',a.name),el('span','',local),el('span','',`补入 ${a.recovered_articles} 篇`));
+    const recovered=`补入 ${a.recovered_articles} 篇`+(a.recovered_at?` · 最新 ${time(a.recovered_at)}`:'');
+    const latest=a.latest_check_at?`最新推送已查 ${time(a.latest_check_at)}`:a.listing_state==='identified'?'待验证推送接口':'待核对账号';
+    row.append(el('strong','',a.name),el('span','',local),el('span','',recovered),el('span','',latest));
    list.append(row);
   }
   detail.append(list);
