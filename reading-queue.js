@@ -302,7 +302,7 @@ window.ReadingQueue = (() => {
    const ledger=el('details','rq-ledger');s.screening=el('div','rq-digest rq-screening');ledger.append(el('summary','','查看分流记录与原文覆盖'),s.screening,s.capacity);
    s.schedule=el('details','rq-schedule');s.scheduleTitle=el('summary');s.batchHelp=el('div','rq-batch-help');s.schedule.append(s.scheduleTitle,s.batchHelp);s.digest=el('div','rq-digest');
    const overview=el('div','rq-overview');overview.append(s.schedule,ledger);
-   s.catalog=el('div','rq-catalog');
+   s.catalog=el('div','rq-catalog');s.catalog.setAttribute('role','group');s.catalog.setAttribute('aria-label','推送自动分类');
    s.controls=el('div','rq-controls');
    function select(key,label,options){const box=el('label','',label),n=el('select');n.id=root.id+'-'+key;n.setAttribute('aria-label',label);for(const [v,t] of options){const o=el('option','',t);o.value=v;n.append(o);}n.onchange=()=>setFilter(s,key,n.value);box.append(n);s.controls.append(box);s[key+'Select']=n;}
    select('period','时间范围',[['week','近七天'],['all','全部保留记录'],['retained','七天以前']]);
@@ -426,12 +426,15 @@ window.ReadingQueue = (() => {
    if(!s.topic)return true;
    if(cardView)return a.card_evidence.topic===s.topic;
    if(!a.classification)return a.topics.includes(s.topic==='unknown'?'other':s.topic);
-   return s.topic==='roundup'?a.classification.kind==='roundup':a.classification.direction===s.topic;
+    if(s.topic==='roundup')return a.classification.kind==='roundup';
+    const track=a.classification.direction;
+    return track===s.topic||track==='mixed'&&['finance','product'].includes(s.topic);
   };
   const all=(cardView?evidence:candidates.filter(stageMatches))
    .filter(a=>matchesTopic(a)&&(!s.kind||a.classification?.kind===s.kind)&&(!s.account||a.account===s.account)&&(!needle||
      [a.title,a.account,a.excerpt,...(a.classification?.labels||[])].join(' ').toLocaleLowerCase().includes(needle)))
-   .sort((a,b)=>(cardView?Number(Boolean(b.card_evidence.job_id))-Number(Boolean(a.card_evidence.job_id)):previewRank(b)-previewRank(a))||Number(a.read_priority==='sample')-Number(b.read_priority==='sample')||String(b.seen_at||'').localeCompare(a.seen_at||''));
+    .sort((a,b)=>s.stage==='catalog'?String(b.published_at||b.seen_at||'').localeCompare(a.published_at||a.seen_at||''):
+      (cardView?Number(Boolean(b.card_evidence.job_id))-Number(Boolean(a.card_evidence.job_id)):previewRank(b)-previewRank(a))||Number(a.read_priority==='sample')-Number(b.read_priority==='sample')||String(b.seen_at||'').localeCompare(a.seen_at||''));
   const groups=groupPreviews(all),folded=all.length-groups.length;
   const size=12,total=Math.max(1,Math.ceil(groups.length/size));s.page=Math.min(Math.max(0,s.page),total-1);
    const notes={catalog:'含已读与待补',class_pending:'等待自动补齐可判定的材料',class_review:'当前材料指向不同岗位方向',
