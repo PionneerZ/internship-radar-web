@@ -212,16 +212,18 @@ window.ReadingQueue = (() => {
   const detail=el('details','rq-subscription-audit');
   detail.open=Boolean(open);
    const connected=audit.accounts.filter(a=>a.listing_state==='latest').length;
-  detail.append(el('summary','',`${audit.from.slice(5,10).replace('-','月')}日起 · ${audit.accounts.length} 个公众号对账`),
+   detail.append(el('summary','',`${audit.from.slice(5,10).replace('-','月')}日起 · ${audit.accounts.length} 个公众号对账`),
     el('p','',`本机原有 ${audit.local_articles} 篇 · 已确认漏收并补入 ${audit.recovered_articles} 篇 · 核对至 ${time(audit.checked_at)}`),
-    el('p','',`${connected}/${audit.accounts.length} 个号已接通最新推送检查。漏收总数待完整历史清单核定。`));
+     el('p','',`${connected}/${audit.accounts.length} 个号已接通最新推送检查。漏收总数待完整历史清单核定。`));
   const list=el('ul');
   for(const a of audit.accounts){
    const row=el('li');
    const local=a.local_articles?`本机 ${a.local_articles} 篇 · 最新 ${time(a.local_at)}`:'本机无记录';
     const recovered=`补入 ${a.recovered_articles} 篇`+(a.recovered_at?` · 最新 ${time(a.recovered_at)}`:'');
     const latest=a.latest_check_at?`最新推送已查 ${time(a.latest_check_at)}`:a.listing_state==='identified'?'待验证推送接口':'待核对账号';
-    row.append(el('strong','',a.name),el('span','',local),el('span','',recovered),el('span','',latest));
+     row.append(el('strong','',a.name),el('span','',local),el('span','',recovered));
+     if(a.known_articles>0)row.append(el('span','',`已知推送 ${a.complete_articles}/${a.known_articles} 篇已读全`));
+     row.append(el('span','',latest));
    list.append(row);
   }
   detail.append(list);
@@ -233,6 +235,11 @@ window.ReadingQueue = (() => {
   const line=el('div','rq-intake');line.setAttribute('aria-label','微信来源与正文状态');
   line.append(el('strong','','微信采集 '+time(i.collected_at)),
    el('span','',`群聊最新 ${time(i.group_at)} · 本机公众号最新 ${time(i.account_at)} · 近七天 ${i.accounts_with_messages}/${i.account_total} 个号入库`));
+   if(i.group_audit){
+    const g=i.group_audit;
+    const observed=`${g.from.slice(5,10).replace('-','月')}日起 · ${g.groups} 个群已读取本机 ${g.local_messages} 条消息`;
+    line.append(el('span','',g.sync_gaps?`${observed} · ${g.sync_gaps} 个群等待同步`:observed));
+   }
   if(i.subscription_feed_at)line.append(el('span','','微信订阅列表最近更新 '+time(i.subscription_feed_at)));
   if(i.feed_gap)line.append(el('span','rq-intake-warning','微信订阅列表有更新，已跟踪公众号本机入库落后。'));
   if(i.recovered_articles)line.append(el('span','',`从微信原文补回 ${i.recovered_articles} 篇 · 最新 ${time(i.recovered_at)}`));
