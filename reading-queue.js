@@ -156,7 +156,7 @@ window.ReadingQueue = (() => {
   const path=window.RadarPublication?(finance?'./':'./product.html'):(finance?'/finance':'/');
   const url=new URL(path,location.href);url.searchParams.set('job',evidence.job_id);return url.href;
  }
- const lanes={messages:['群消息',300],body:['微信正文',60],offline:['本机缓存与群文件',300],article_images:['文章图片',300],group_images:['群图片',1800],public_sources:['已登记招聘网站',1800],weread:['微信读书实测',60]};
+ const lanes={messages:['微信群和公众号',120],body:['微信正文',60],offline:['本机缓存与群文件',300],article_images:['文章图片',300],group_images:['群图片',1800],public_sources:['已登记招聘网站',1800],weread:['微信读书实测',60]};
   const chinaDateFormat=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai'});
   const chinaDate=value=>chinaDateFormat.format(value);
   function jobTime(value){
@@ -351,7 +351,7 @@ window.ReadingQueue = (() => {
      ['正文待补（含历史）',`${queued.length-images} 篇`,q.cooldown_until?`验证冷却至 ${time(q.cooldown_until)}，到期先正常试读 1 篇，成功后接续。`:'优先处理有岗位证据缺口的文章和相关招聘汇总。','补读完成后按原文更新岗位资料。','body'],
    ['文章图片待补（含历史）',images+' 篇','已读正文片段仍可查看；后台继续寻找和识别完整图片。空 OCR 不会被当作完成。','只有缺失的新原图或可靠复核能补齐的部分会继续明确保留。','images'],
    ['群图未读全',s.images.length+' 张 / '+groups.size+' 个来源',[...groups].map(([name,count])=>name+' '+count+' 张').join('；')||'当前没有群图片缺口。','后台每 30 分钟重查原图，也会从已保存的招聘文章查找清晰同版。','group_images'],
-   ['来源历史待同步',(q.source_gaps||[]).length+' 个来源','本机未同步到的历史无法靠重复刷新补出；后台每 5 分钟复查已有授权来源。','具体来源和缺口集中列在下方。用途未知的来源仅记录数量，不擅自读取。','sources']
+   ['来源历史待同步',(q.source_gaps||[]).length+' 个来源','后台每 2 分钟检查已授权的本机微信来源。','具体来源的历史同步情况见下方。','sources']
   ];
   for(const [title,count,reason,next,stage] of entries){const card=el('section','rq-batch-card');card.append(el('strong','',title+' · '+count),el('p','',reason),el('p','rq-muted',next));const button=el('button','','查看这类内容');button.onclick=()=>{Object.assign(s,{period:'all',stage,topic:'',account:'',query:'',page:0});s.input.value='';render(s);save(s);s.result.scrollIntoView({block:'center'});};card.append(button);s.batchHelp.append(card);}
  }
