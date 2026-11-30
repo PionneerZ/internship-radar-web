@@ -1314,8 +1314,8 @@ function shortlistAlternate(recommended){
  const [first,second]=recommended;
  if(!second||second.company!==first.company)return second;
  const comparableScore=6;
- return recommended.find(a=>a.company!==first.company&&a.due===second.due&&
-  second.ranking.score-a.ranking.score<=comparableScore)||second;
+  return recommended.find(a=>a.company!==first.company&&a.due===second.due&&
+   (!a.due||a.opening.deadline===second.opening.deadline)&&second.ranking.score-a.ranking.score<=comparableScore)||second;
 }
 
 function renderCareerShortlist(target,assessment,scoped){
@@ -1488,7 +1488,7 @@ function renderPriorityPanel(assessment,scoped,directional){
  if($('period').value!=='all')summary.push($('period').selectedOptions[0].text);
  panel.querySelector('.priority-summary').textContent=summary.join(' · ');
   const payCount=scoped.filter(j=>assessment.get(j.id).career.compensation.quote).length;
-  panel.querySelector('.career-pay-note').textContent='首推须核实在招、关键条件、机构和业务。先看临近已知截止的岗位，同等状态下比较 JD 交付、业务依据和经历匹配。'+(payCount?
+   panel.querySelector('.career-pay-note').textContent='首推须核实在招、关键条件、机构和业务。同档优先处理已核在招且三天内截止的岗位，其余按 JD 交付、业务依据和经历匹配排序。'+(payCount?
   '同团队、同届的正式岗固定薪酬有 '+payCount+' 条可核对，见岗位详情。':'同团队、同届的正式岗薪酬暂未核实。');
  for(const button of panel.querySelectorAll('[data-priority-filter]')){
   const key=button.dataset.priorityFilter,count=key?(counts.get(key)||0):directional.length;
