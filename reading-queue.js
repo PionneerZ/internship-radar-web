@@ -211,6 +211,7 @@ window.ReadingQueue = (() => {
   line.append(el('strong','','微信采集 '+time(i.collected_at)),
    el('span','',`群聊最新 ${time(i.group_at)} · 本机公众号最新 ${time(i.account_at)} · 近七天 ${i.accounts_with_messages}/${i.account_total} 个号入库`));
   if(i.feed_gap)line.append(el('span','rq-intake-warning','微信订阅列表有更新，已跟踪公众号本机入库落后。'));
+  if(i.recovered_articles)line.append(el('span','',`从微信原文补回 ${i.recovered_articles} 篇 · 最新 ${time(i.recovered_at)}`));
   if(Date.parse(q.cooldown_until)>Date.now())line.append(el('span','rq-intake-warning','微信正文等待访问验证 · 下次检查 '+time(q.cooldown_until)));
   if(w?.connection==='login_required'||q.local_login){
    line.append(el('span','rq-intake-warning','微信读书补读待登录'));
