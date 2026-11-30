@@ -224,6 +224,7 @@ window.ReadingQueue = (() => {
      const latest=a.latest_check_at?`封面推送已查 ${time(a.latest_check_at)}`:a.listing_state==='identified'?'待验证推送接口':'待核对账号';
      row.append(el('strong','',a.name),el('span','',local),el('span','',recovered));
      if(a.known_articles>0)row.append(el('span','',`已知推送 ${a.complete_articles}/${a.known_articles} 篇已读全`));
+      if(a.group_shared_articles>0)row.append(el('span','',`群内转发 ${a.group_shared_articles} 篇 · ${a.group_shared_complete} 篇已读全`));
       if(a.observed_unindexed)row.append(el('span','rq-intake-warning',`已确认漏收待补 ${a.observed_unindexed} 篇`));
      row.append(el('span','',latest));
    list.append(row);
