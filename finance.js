@@ -630,7 +630,8 @@ function careerReturn(j,data,company,opening,lines,analysisLines,multipleRoles,s
  const strongest=evidence.find(item=>item.owned&&item.use)||evidence.find(item=>item.owned)||evidence.find(item=>item.use)||evidence[0];
  const quote=strongest?.quote||analysisLines[0];
  const limit=roleCase?.check||careerLimits[direction];
- return {backup,pathway,roleCase,evidence:quote||null,route:roleCase?.label||(strongest?route:'实际分工待核'),
+ return {backup,pathway,roleCase,evidence:quote||null,
+  route:strongest?.implementation?'客户项目实施':roleCase?.label||(strongest?route:'实际分工待核'),
   decisionWork:Boolean(strongest),owned:Boolean(strongest?.owned),decisionUse:strongest?.use||null,depth:strongest?2:quote?1:0,
   limit,compensation:careerPay(j,opening,multipleRoles)};
 }
@@ -643,6 +644,7 @@ const multiAssetResearch=/^(?:基金研究|资产配置|宏观经济|量化策�
 const passiveAssignment=/^(?:仅|主要|以)?(?:学习|了解|接触|观摩|熟悉|旁听|跟进|跟踪|汇总|记录|整理|收集|归档|搜集|录入|校对|核对|转发|排版|准备|协调|翻译|展示)|(?:报告|模型)(?:中的)?(?:部分章节|格式调整)/;
 const passiveMaintenance=/^(?:执行|完成|更新|完善)[^，。；]{0,48}(?:数据|资料|台账|材料|报告|字段|表格|模板)(?:的)?(?:整理|收集|汇总|归档|录入|排版|转发|校对|核对|更新|维护)/;
 const supportingDeliverable=/^(?:完成|撰写|编写|编制|制作|出具|草拟)\s*(?:相关|各类|日常|项目)?\s*(?:会议纪要|访谈纪要|工作底稿|申报材料|对外宣传|市场营销)/;
+const consultingImplementation=/^(?:设计|制定|拟定|编写|编制|撰写)\s*(?:客户(?:方|的)?\s*)?(?:(?:数字化|业务|运营)?转型|(?:业务流程|运营流程|供应链)改造)(?:的)?(?:实施(?:方案|计划)|路线图)|^(?:评估|验证|测算|复盘)\s*(?:客户(?:方|的)?\s*)?(?:(?:转型|(?:业务|流程|运营|供应链)改造)(?:的)?试点(?:成效|效果)|试点(?:的)?(?:营收|成本|利润|运营效率|客户留存)(?:变化|影响|改善))/;
 const taskRecipient=/(?:提交|汇报|呈报|交付|呈现|反馈)(?:给|至|予|到)?\s*(?:基金经理|投资经理|组合经理|投委会|投资委员会|项目负责人|交易负责人|策略负责人|经营管理层|管理层|客户)|(?:供|由)(?:基金经理|投资经理|组合经理|投委会|投资委员会|项目负责人|交易负责人|策略负责人|经营管理层|管理层|客户)[^。；，]{0,10}(?:决策|审议|评估|参考)|(?:团队内部(?:进行)?汇报|(?:向|在)团队(?:内部|会议上)?(?:进行)?汇报)|(?:present|report|deliver|submit)(?:.{0,32})\b(?:to|for)\s+(?:portfolio manager|investment committee|trading team|management|client)s?\b/i;
 const analystReview=/(?:提交|交付|呈报|反馈)(?:给|至|予|到)?\s*(?:负责|本行业|行业|带教)?(?:研究员|分析师)(?:复核|审核|审阅|评审|反馈)/;
 const unrelatedHandoff=/(?:并|以及|另行|同时)?(?:提交|汇报|呈报|交付|反馈)[^，。；]{0,10}(?:日常进度|工作进度|进度表|会议纪要|申报材料|营销材料|数据清单)|(?:模拟|学习|了解|观摩|有机会|视表现)(?:向|提交|汇报|供)|(?:无需|不必|不再|不会|无须)(?:向|提交|汇报)/;
@@ -654,11 +656,13 @@ function careerAssignments(lines,pattern,multiAsset,scope){
    const head=quote.replace(assignmentLead,'').trim();
     if(financeSales.test(quote)||financeSupport.test(quote)||passiveAssignment.test(head)||passiveMaintenance.test(head)||supportingDeliverable.test(head))continue;
    const secondaryReport=scope==='pe-secondary'&&/^(?:撰写|编制)\s*(?:研究报告[、,，]\s*)?上会报告\s*[,，]\s*((?:支撑|支持|供)(?:项目)?(?:投决|投资决策)(?:工作)?)/.exec(head);
-   const direct=secondaryReport||pattern.test(head)&&(researchAction.test(head)||researchTask.test(head));
+    const implementation=scope==='consulting'&&consultingImplementation.test(head);
+    const direct=secondaryReport||implementation||pattern.test(head)&&(researchAction.test(head)||researchTask.test(head));
    if(!direct&&!(multiAsset&&multiAssetResearch.test(head)))continue;
     const deliverable=quote.split(unrelatedHandoff,1)[0];
     const use=deliverable.match(taskRecipient)?.[0]||(scope==='sell'&&deliverable.match(analystReview)?.[0])||secondaryReport?.[1]||null;
-   evidence.push({quote,use,owned:!workAssistance.test(quote.replace(/^(?:在[^，。；]{1,25}(?:带领|指导)下)[，,]?\s*/,''))&&workOwnership.test(quote)});
+   evidence.push({quote,use,implementation,
+    owned:!workAssistance.test(quote.replace(/^(?:在[^，。；]{1,25}(?:带领|指导)下)[，,]?\s*/,''))&&workOwnership.test(quote)});
   }
  }
  return evidence;
@@ -968,7 +972,7 @@ function financeAssessment(j,data,now){
   skills:unprovenSkill?[...new Set([technical,english].filter(Boolean))]:[],conflicts,due};
 }
 
-const financeRankingVersion='chen-role-evidence-v5';
+const financeRankingVersion='chen-role-evidence-v6';
 
 function financeRanking({career,companyValue,platform,direct=[],transferable=[],hasEntry}){
  // Each level compares one kind of evidence. Repeated phrases cannot add weight.
@@ -1676,7 +1680,7 @@ function renderFinancePriority(a){
    ...(a.career.pathway.quote?[el('blockquote','quote',a.career.pathway.quote)]:[]),
    ...(a.career.compensation.url||a.career.pathway.rank===2&&a.career.pathway.url?
     [link('核对官方招聘原文',a.career.compensation.url||a.career.pathway.url)]:[]),
-   ...(a.career.decisionWork?[el('p','muted','可积累的能力 · '+(a.career.roleCase?.label||a.career.route))]:[]),
+   ...(a.career.decisionWork?[el('p','muted','可积累的能力 · '+a.career.route)]:[]),
    ...(a.career.backup?[el('p','muted','按你的职业回报偏好放在备选。')]:[]));
  add('公司含金量',el('p','priority-lead',a.companyValue.label+' · 分析判断'),companyEvidence(a));
   const business=[platformRow(a),el('p','priority-lead',a.platform.note),el('p','muted',a.teamProof)];
