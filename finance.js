@@ -586,10 +586,14 @@ function renderCompanyCoverage(target,assessment,scoped){
  content.append(grid);target.replaceChildren(summary,content);
 }
 
-const exactHireSignal=/(?:进入|参加|直通|衔接)(?:本公司|本部门|本团队)?(?:正式)?(?:校招|秋招)(?:面试|考核|绿色通道|流程)|(?:发放|给予|获得)(?:全职|正式)(?:录用通知|offer)|(?:通过|经)(?:实习|留用|转正)?(?:考核|答辩)[^，。；]{0,12}(?:可转正|转为正式员工|予以留用|正式录用)/i;
-const positiveHireSignal=/有留用|留用机会|留用答辩|可留用|予以留用|可转正|转正机会|转正留用|(?:可|优先)(?:进入|参加)(?:正式)?(?:校招|秋招)|直通(?:校招|秋招)|(?:校招|秋招)(?:优先|绿色通道)/;
-const noHireSignal=/(?:暂)?不(?:提供|考虑|涉及|设|安排|予以)[^。；]{0,12}(?:留用|转正|正式录用)|无(?:留用|转正|正式录用)|不属于正式校招|不等于正式录用/;
+const exactHireSignal=/(?:进入|参加|直通|衔接)(?:本公司|本部门|本团队)?(?:正式)?(?:校招|秋招)(?:面试|考核|绿色通道)|(?:发放|给予|获得)(?:全职|正式)(?:录用通知|offer)|(?:通过|经)(?:实习|留用|转正)?(?:考核|答辩)[^，。；]{0,12}(?:可转正|转为正式员工|予以留用|正式录用)/i;
+const positiveHireSignal=/有留用|留用机会|留用答辩|可留用|予以留用|可转正|转正机会|转正留用|优先(?:进入|参加)(?:正式)?(?:校招|秋招)|直通(?:校招|秋招)|(?:校招|秋招)(?:优先|绿色通道)/;
+const noHireSignal=/(?:暂)?不(?:提供|考虑|涉及|设|安排|予以)[^。；]{0,12}(?:留用|转正|正式录用)|无(?:留用|转正|正式录用)(?=$|机会|名额|安排|机制|计划|通道|[，,。；;])|不属于正式校招/;
 const uncertainHireSignal=/不(?:保证|承诺|作为|代表|等于)[^。；]{0,16}(?:留用|转正|录用|offer)|未(?:承诺|公布)[^。；]{0,16}(?:留用|转正|录用)/i;
+const generalHireSignal=/(?:与|和)(?:其他|普通|所有)(?:同学|应届生|应聘者|候选人)[^。；]{0,20}(?:一同|一起|同等|相同|统一)|(?:仍|都|均|必须|需要|需|须)[^。；]{0,10}(?:重新(?:报名|投递)|按(?:常规|统一|正常)(?:流程|渠道|方式)?(?:参加|报名|投递)?(?:校招|秋招)|参加统一(?:校招|秋招))|实习与(?:校招|秋招)(?:相互)?独立|(?:不设|没有|无)[^，,。；]{0,10}(?:专属|专项)(?:校招|留用|转正)?通道/;
+const historicalHireSignal=/(?:^|[：:，,、\s])(?:例如|据悉)?(?:历年|过往|往年|上(?:一)?届|往届|历届|去年|上年(?:度)?|此前|历史)(?:的|同组|团队|暑期){0,3}(?:实习|留用|转正|校招|秋招|案例|流程|曾|[：:，,\s])/;
+const datedHireCohort=/(?:^|[：:，,、\s])(20\d{2})\s*(届|年)(?:度|的|暑期|秋季|寒假|暑假|正式|毕业|大学生|\s){0,8}(?:实习|留用|转正|校招|秋招)/;
+const otherHireTeam=/(?:其他|其余|兄弟)(?:团队|业务组|分公司|部门)(?:的)?(?:本届|应届|同期|历届)?实习生/;
 const externalEmployer='(?:第三方(?:(?:人力资源)?公司|机构|单位)?|劳务派遣(?:公司|机构|单位)|外包公司)';
 const externalHireSignal=new RegExp(
  '(?:正式(?:岗(?:位)?|员工)|转正(?:后)?|录用后)[：:，,\\s]*'+
@@ -619,22 +623,46 @@ const careerLimits={
  other:'相邻方向，留作备选'
 };
 
+function otherHireScope(text,j){
+ if(historicalHireSignal.test(text)||otherHireTeam.test(text))return true;
+ const dated=text.normalize('NFKC').match(datedHireCohort);
+ if(!dated)return false;
+ const [,year,kind]=dated;
+ const cohortYears=(j.cohort||'').match(/20\d{2}/g);
+ if(kind==='届'&&cohortYears?.length)return !cohortYears.includes(year);
+ const listingClock=String(j.published_at||j.article_published_at||data?.generated_at||'');
+ return /^20\d{2}/.test(listingClock)&&year<listingClock.slice(0,4);
+}
+
 function careerPathway(j,opening,multipleRoles){
  const raw=(j.conversion_quote||'').trim();
  const source=j.sources?.[0]; // The primary source owns original and conversion_quote.
  const currentOfficial=!multipleRoles&&opening.open&&opening.internship&&source?.original_verified&&source.url;
- const quotes=[...new Set([raw,...(j.original||'').split(/\r?\n/)].flatMap(s=>s.split(/[。；;]/))
-  .map(s=>s.trim()).filter(Boolean))];
  if(!multipleRoles){
-  const denied=quotes.find(s=>noHireSignal.test(s));
+  const lines=j.original?.trim()||raw;
+  const quotes=[...new Set(lines.split(/[\r\n。；;]|[，,](?=\s*(?:本届|本批|本次实习|本岗位|本年度|今年)(?:实习|项目|岗位|招聘|生|将|可|有|的|[：:，,\s]))/)
+   .map(s=>s.trim()).filter(Boolean))];
+  const current=quotes.filter(s=>!otherHireScope(s,j));
+  const denied=current.find(s=>noHireSignal.test(s));
   if(denied)return {rank:currentOfficial?-1:0,text:'原文写明不提供正式岗通道',quote:denied,url:source?.url};
-  const external=quotes.find(s=>externalHireSignal.test(s));
+  const external=current.find(s=>externalHireSignal.test(s));
   if(external)return {rank:0,text:'原文写明正式岗采用第三方用工，签约单位与聘用条件待核',quote:external,url:source?.url};
-  const positive=quotes.filter(s=>!uncertainHireSignal.test(s));
-  const exact=positive.find(s=>exactHireSignal.test(s));
-  const quote=exact||positive.find(s=>positiveHireSignal.test(s));
-  if(quote)return {rank:currentOfficial&&exact?2:1,
-   text:currentOfficial&&exact?'本岗位公告载明正式岗考核或招聘通道，录用未知':'原文提及留用或校招机会，名额和录用未知',quote,url:source?.url};
+  const positive=current.filter(s=>!generalHireSignal.test(s));
+  const qualified=(s,pattern)=>{
+   const start=s.search(pattern),uncertainty=s.search(uncertainHireSignal);
+   return start>=0&&(uncertainty<0||start<uncertainty);
+  };
+  const exact=positive.find(s=>qualified(s,exactHireSignal));
+  const quote=exact||positive.find(s=>qualified(s,positiveHireSignal));
+  if(quote){
+   const verified=Boolean(currentOfficial&&exact&&j.original?.trim());
+   return {rank:verified?2:1,
+    text:verified?'本岗位公告载明正式岗考核或招聘通道。同团队当届名额与录用结果待核。':'原文提及留用或校招机会，同团队当届名额与录用结果待核。',quote,url:source?.url};
+  }
+  const general=current.find(s=>generalHireSignal.test(s));
+  if(general)return {rank:0,text:'原文指向常规校招。本实习对应的专属通道待核。',quote:general,url:source?.url};
+  const other=quotes.find(s=>!current.includes(s)&&(exactHireSignal.test(s)||positiveHireSignal.test(s)||noHireSignal.test(s)));
+  if(other)return {rank:0,text:'其他团队或届别的通道仅作参考。本岗位同团队当届安排待核。',quote:other,url:source?.url};
  }
  return {rank:0,text:raw?'正式岗通道未核实':'正式岗通道未披露',quote:raw||null,url:source?.url};
 }
@@ -1024,7 +1052,7 @@ function financeAssessment(j,data,now){
   skills:unprovenSkill?[...new Set([technical,english].filter(Boolean))]:[],conflicts,due};
 }
 
-const financeRankingVersion='chen-role-evidence-v16';
+const financeRankingVersion='chen-role-evidence-v17';
 
 function financeRanking({career,companyValue,platform,direct=[],transferable=[],hasEntry}){
  // Each level compares one kind of evidence. Repeated phrases cannot add weight.
