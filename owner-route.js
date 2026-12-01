@@ -46,7 +46,8 @@ async function connect() {
     }
     const readiness = await fetch(`${target.origin}/owner-ready`, {...fetchOptions, credentials: 'omit'});
     if (!readiness.ok || (await readiness.json()).ready !== true || controller.signal.aborted) throw new Error('gateway');
-    location.replace(`${target.origin}/login#code=${encodeURIComponent(target.ticket)}`);
+    const resume = new URLSearchParams(location.search).get('view') === 'resume';
+    location.replace(`${target.origin}/login#code=${encodeURIComponent(target.ticket)}${resume ? '&view=resume' : ''}`);
   } catch (error) {
     if (pairKey && attempt === controller) {
       statusText.textContent = error.name === 'OperationError'

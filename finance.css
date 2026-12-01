@@ -85,12 +85,31 @@
 .priority-row p:last-child{margin-bottom:0}
 .priority-lead{font-weight:650}
 .priority-row blockquote{margin:7px 0 0;padding:3px 10px;line-height:1.65}
+.resume-panel{margin:0 0 16px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+.resume-panel>summary{padding:12px 16px;font-weight:650;cursor:pointer}
+#resume-active{margin-inline-start:8px;color:var(--accent);font-size:13px}
+.resume-controls,.resume-detail-body{padding:0 16px 14px;overflow-wrap:anywhere}
+.resume-controls>p{margin:0 0 10px;color:var(--muted);font-size:13px}
+#resume-control:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+#resume-control label{font-size:13px;font-weight:650}
+#resume-control select{max-width:100%;min-height:38px}
+#resume-control a,.resume-card-status,.resume-detail-body{font-size:13px}
+.resume-card-status{margin:8px 0;color:var(--muted)}
+[data-resume-state="direct"] .resume-card-status{color:var(--accent)}
+[data-resume-state="review"] .resume-card-status,[data-resume-state="conflict"] .resume-card-status{color:var(--warn)}
+.resume-detail-body>p{margin:12px 0}
+.resume-pair{border-top:1px solid var(--line);padding:10px 0}
+.resume-pair h4,.resume-detail-body>h4{margin:0 0 8px;font-size:14px}
+.resume-pair p{margin:7px 0}
+.resume-pair blockquote{margin:4px 0;line-height:1.7}
+.resume-verifications{margin:0 0 12px;padding-inline-start:20px}
 @media(max-width:800px){
   .personal-picks{padding:12px}
   .pools{grid-template-columns:repeat(2,minmax(0,1fr))}
   .pools button:first-child{grid-column:1/-1}
   .priority-filter{min-height:40px}
   .priority-row{grid-template-columns:minmax(0,1fr);gap:4px}
+  #resume-control select{min-height:44px}
 }
 
 /* Company, business and role remain separate, legible judgments. */
