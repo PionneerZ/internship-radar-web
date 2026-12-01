@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n};
 const unknown=x=>x||'未知', date=x=>x?x.slice(0,16).replace('T',' '):'未知';
 try{feedback=JSON.parse(localStorage.getItem('finance-feedback-v1')||'{}')}catch{}
-const fields=['query','city','type','direction','family','eligibility','bucket','period','focus','sort'];
+const fields=['query','city','type','direction','family','eligibility','bucket','period','focus','resume','sort'];
 const financePage=typeof document!=='undefined';
 const restoreParams=new URLSearchParams(financePage?location.search:'');
 if(financePage){
@@ -39,6 +39,11 @@ function companyLabel(j,assessment){
 function isCardExcerpt(j){return j.sources?.[0]?.read_status==='card_preview'||j.sources?.[0]?.kind==='公众号卡片'}
 function card(j,assessment){const c=el('article','card');c.dataset.id=j.id;const top=el('div','cardhead'),title=el('div','card-title');title.append(el('div','company',companyLabel(j,assessment)));const open=el('button','job-title',j.title.replace(/[【\[]感兴趣可以私信[】\]]/g,'').trim());open.onclick=()=>showDetail(j);title.append(open);const state=assessment?priorityBadge(assessment):el('span','badge '+(j.bucket==='明显不符'?'conflict':j.bucket==='优先看'?'positive':'warning'),j.bucket);top.append(title,state);c.append(top,ReadingQueue.sourceRow(j.sources,PRODUCT));if(isCardExcerpt(j))c.append(el('p','small','卡片摘录 · 原文待核'));const meta=el('div','facts');meta.append(el('span','place',assessment?.place.where||j.cities.join(' / ')||'地点未知'),el('span','',assessment?.type||j.family),el('span','',j.internship_type||'类型未知'),el('span','',(assessment?assessment.schedule.attendance:j.days)||'出勤未知'));c.append(meta);
  if(assessment){c.dataset.priority=assessment.choice.label;c.append(platformRow(assessment));}
+ if(assessment?.resume){
+  const result=assessment.resume;
+  c.dataset.resume=result.state;
+  c.append(el('p','resume-card',resumeLabels[result.state]+(result.verifications.length?' · 有条件待核':'')));
+ }
  const reason=el('div','decision-line');reason.append(el('span','line-label',assessment?'职责':'值得看'),el('p','why',assessment?priorityWork(assessment):compactReason(j)));const gate=el('div','decision-line gate');gate.append(el('span','line-label',assessment?'下一步':'门槛'),el('p','barrier',assessment?priorityNext(assessment):barrier(j)));c.append(reason,gate);const missingProof=ReadingQueue.decisionMissing(j);if(missingProof.length)c.append(el('p','small','还缺 '+missingProof.join('、')));
  const bottom=el('div','card-bottom'),tags=el('div','signals');if(j.is_new)tags.append(el('span','new-dot','新发现'));if(closing(j))tags.append(el('span','deadline','截止 '+j.deadline));if(j.changes.length)tags.append(el('span','deadline','JD 有变化'));tags.append(el('span','muted',!j.published_at?'首发未知':j.published_at),el('span','muted',assessment?priorityOpening(assessment):j.opening_status));const acts=el('div','cardactions');acts.append(feedbackButton(j,'saved','收藏'));const detail=el('button','primary','看岗位 →');detail.onclick=()=>showDetail(j);acts.append(detail);bottom.append(tags,acts);c.append(bottom);return c}
 const pickWeek=7*86400000;
@@ -959,6 +964,52 @@ function financeFit(j,profile,work){
  });
 }
 
+const resumeLabels={direct:'简历直接对口',transfer:'方法可迁移',review:'职责需复核',gap:'暂无对应作品',conflict:'硬条件冲突',closed:'招聘已结束'};
+const resumeOrder={direct:0,transfer:1,review:2,gap:3,conflict:4,closed:5};
+const resumeArtifacts={
+ report:/研报|(?:研究|行业|深度|点评)报告|(?:深度|基本面|公司)研究/,
+ valuation:/财务(?:模型|预测|建模)|估值|可比公司|三[大张]?表/,
+ portfolio:/组合(?:归因|研究|构建|优化|跟踪|监测|复盘|分析)|绩效归因|资产配置(?:研究|分析|建议)|基金(?:筛选|评价)/,
+ issuer:/发(?:债|行)(?:主体|人)[^，。；]{0,18}(?:研究|分析|尽调|核查)|(?:项目|债券|信用)尽职调查|(?:项目|债券|信用)尽调/,
+ extraction:/公告[^，。；]{0,16}(?:抽取|解析|识别|结构化)|文本(?:信息)?抽取/,
+ options:/期权[^，。；]{0,20}(?:概率|情景|风险)分析|隐含概率/
+};
+const resumeDocumentOnly=/仅(?:整理|收集|汇总)|档案整理|收集[^。；]{0,12}资料|撰写会议纪要|收集行业数据|按时提交报表/;
+
+function resumeScreen(a,profile){
+ const cv=profile?.resume_screen;
+ if(!cv?.evidence?.length)return null;
+ const j=a.j;
+ const verifications=[...new Set([
+  ...a.resumeChecks.filter(Boolean),!a.opening.open&&'核实是否仍在招聘',
+ ])];
+ const result=(state,summary,pairs=[],gates=verifications)=>({state,summary,pairs,verifications:gates,source:cv.label});
+ if(a.opening.closed)return result('closed',a.opening.closed,[],[]);
+ if(a.conflicts.length||a.place.outside||a.choice.label==='明显不符'){
+  return result('conflict',a.choice.note||'原文条件与已确认条件冲突。',[],[]);
+ }
+ if(isCardExcerpt(j)||a.unclearRole||j.identity_review?.state==='changed_needs_review'){
+  return result('review','岗位职责或实际分工需要核对。');
+ }
+ const work=a.work.filter(e=>!a.secondary.includes(e.quote)&&!resumeDocumentOnly.test(e.quote));
+ const fits=financeFit(j,profile,work);
+ const pairs=fits.flatMap(fit=>{
+  const samples=cv.evidence.filter(row=>row.experience===fit.experience);
+  const exact=samples.find(row=>resumeArtifacts[row.kind]?.test(fit.quote));
+  const sample=exact||samples[0];
+  if(!sample)return [];
+  // Credit work in debt underwriting and investment research serves different decisions.
+  const sameUse=sample.kind!=='issuer'||j.family==='债券承销与结构融资';
+  const direct=Boolean(exact&&sameUse&&a.career.decisionWork&&fit.level==='直接相关');
+  return [{...sample,jd:fit.quote,direct,note:sample.kind==='issuer'&&!sameUse?
+   '发行人核查可迁移。需另证买方信用与投资判断能力。':fit.note}];
+ });
+ if(!pairs.length)return result('gap','现有简历中暂无和这份 JD 职责对应的工作样本。');
+ pairs.sort((left,right)=>Number(right.direct)-Number(left.direct));
+ return pairs[0].direct?result('direct','原文职责与简历交付有直接对应。',pairs):
+  result('transfer','已有相近工作方法。核心业务或交付仍需另核。',pairs);
+}
+
 function requirementClauses(requirements){
  return requirements.flatMap(line=>line.normalize('NFKC').replace(pickListPrefix,'').split(/[。；;，,]/))
   .map(line=>line.trim()).filter(Boolean);
@@ -1095,9 +1146,13 @@ function financeAssessment(j,data,now){
   {label:'优先评估',level:5,tier:'recommend',note:'官方在招；有实际分析产出，相关业务线为'+platform.label};
  const due=Number(opening.open&&opening.internship&&opening.deadline>=now&&opening.deadline-now<=3*86400000);
   const ranking=financeRanking({career,companyValue,platform,direct,transferable,hasEntry});
-  return {j,company,companyValue,namedTeam,choice,type,nature,work,secondary,mixed,depth,fit,direct,transferable,platform,institution,businessStrength,businessProofs,teamProof,mentoring,career,ranking,
+ const assessment={j,company,companyValue,namedTeam,choice,type,nature,work,secondary,mixed,depth,fit,direct,transferable,platform,institution,businessStrength,businessProofs,teamProof,mentoring,career,ranking,
    opening,place,checks,schedule,bankPlacement,cohort:unknownCohort?cohort:null,
-  skills:unprovenSkill?[...new Set([technical,english].filter(Boolean))]:[],conflicts,due};
+  skills:unprovenSkill?[...new Set([technical,english].filter(Boolean))]:[],conflicts,due,
+  unclearRole:multipleRoles||/待核|分工待核/.test(j.family)||(!duties.length||missing.has('duties')),
+  resumeChecks:[reviewCondition,credentialsCheck(credential),...checks.filter(value=>value!==schedule.summary)]};
+ assessment.resume=resumeScreen(assessment,data.profile);
+ return assessment;
 }
 
 const financeRankingVersion='chen-role-evidence-v26';
