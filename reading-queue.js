@@ -8,7 +8,7 @@ window.ReadingQueue = (() => {
  const usable=value=>typeof value==='string'&&value.trim()&&!unavailableFact.test(value.trim())?value.trim():'';
  function jobWorkplace(job){
    const cities=[...new Set((job.cities?.length?job.cities:(job.city||'').split(/\s*\/\s*/)).map(usable).filter(Boolean))];
-   const lines=(job.original||'').split(/\r?\n/).map(line=>line.trim().replace(/^(?:[•·●-]|[（(]?\d{1,2}[、.．）)])\s*/,''));
+   const lines=(job.original||'').split(/\r?\n/).map(line=>line.trim().replace(/^(?:[•·●-]|[（(]?(?:\d{1,2}|[一二三四五六七八九十]{1,3})[、.．）)])\s*/,''));
    const excerpts=[];
    for(const [index,line] of lines.entries()){
     const match=workplaceField.exec(line);
