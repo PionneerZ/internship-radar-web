@@ -155,10 +155,5 @@
 @media(min-width:1600px){.institution-results{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:800px){.institution-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.institution-compare-controls,.institution-compare-grid,.institution-results{grid-template-columns:1fr}.institution-filters{grid-template-columns:1fr 1fr}.institution-filters label:first-child{grid-column:1/-1}.institution-card{padding:16px!important}.institution-card h3{font-size:17px}.institution-metrics strong{font-size:24px}}
 @media(max-width:420px){.institution-filters{grid-template-columns:1fr}.institution-card-head{flex-wrap:wrap}}
-.job-core{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 12px;margin:12px 0 10px;font-size:14px;line-height:1.55}
-.job-core dt{color:var(--muted);white-space:nowrap}
-.job-core dd{margin:0;min-width:0;overflow-wrap:anywhere}
-.job-core .company,.job-core .place{font-size:inherit;font-weight:600}
-.job-location-quote{display:block;font-weight:400}
 .job-source-item{margin:8px 0;overflow-wrap:anywhere}
 .job-source-history .job-source-item p{margin:2px 0 0}

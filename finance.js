@@ -33,38 +33,8 @@ function feedbackAction(j,key){const before=!!feedback[j.id]?.[key];feedback[j.i
 function feedbackButton(j,key,label){const b=el('button','feedback',feedback[j.id]?.[key]?({saved:'已收藏',ignored:'恢复显示',applied:'已投递 ✓'}[key]):label);b.setAttribute('aria-pressed',!!feedback[j.id]?.[key]);b.onclick=()=>feedbackAction(j,key);return b}
 function compactReason(j){return j.why.replace(/\s+/g,' ').trim()}
 function barrier(j){const conflicts=j.matching.eligibility.conditions.filter(x=>x.state==='冲突');if(conflicts.length)return conflicts.map(x=>x.name+'：'+x.reason).join('；');return j.confirm.length?'待确认 '+j.confirm.slice(0,3).join('、')+(j.confirm.length>3?'等 '+j.confirm.length+' 项':''):'暂无已知硬条件冲突'}
-function companyLabel(j,assessment){
- return [...new Set([assessment?.company||j.company,assessment?.namedTeam||j.team].filter(Boolean))].join(' / ');
-}
-const locationField=/^(?:[【\[]\s*)?(?:实习(?:地点|地址|城市)|工作(?:地点|地址|城市)|办公(?:地点|地址)|具体地址|地点|坐标|base(?:\s*地点?)?|location)\s*(?:[】\]]\s*[:：]?\s*(.*)|[:：]\s*(.*))?$/i;
-function jobLocation(j){
- const lines=(j.original||'').split(/\r?\n/).map(line=>line.trim().replace(pickListPrefix,'')).filter(Boolean);
- const fields=lines.flatMap((line,index)=>{
-  const field=locationField.exec(line);
-  if(!field)return [];
-  const inline=field[1]||field[2];
-  const value=(inline||lines[index+1]||'').split(/[；;]\s*(?=(?:联系人|简历|投递|邮箱|微信|面试|宣讲))/)[0];
-  if(!value||value.length>150||/[:：@]|(?:面试|宣讲)(?:地点|地址|现场)|^https?\/\//i.test(value))return [];
-  if(!inline&&!j.cities?.some(city=>value.includes(city)))return [];
-  return [value];
- });
- const locations=[...new Set(j.cities||[])].join(' / ');
- return {places:j.location_flexibility_quote?'地点不限':locations,
-  details:[...new Set(fields)].filter(value=>value!==locations&&value!=='不限').slice(0,3)};
-}
-function jobCore(j,assessment){
- const block=el('dl','job-core');
- const {places,details}=jobLocation(j);
- const place=el('dd','place');
- place.append(el('strong','',places||details[0]||'地点待取得'));
- for(const quote of places?details:details.slice(1))place.append(el('span','job-location-quote muted',quote));
- block.append(el('dt','','招聘机构'),el('dd','company',companyLabel(j,assessment)||'机构待取得'),
-  el('dt','','实习地点'),place);
- return block;
-}
-function jobSourceOptions(){
- return priorityOwner()?{showGroupNames:true}:{ownerLink:'https://pionneerz.github.io/internship-radar-web/owner.html'};
-}
+const jobFacts=(job,assessment)=>ReadingQueue.jobFacts(job,{company:assessment?.company,team:assessment?.namedTeam});
+const jobSourceOptions=()=>ReadingQueue.jobSourceOptions();
 function isCardExcerpt(j){return j.sources?.[0]?.read_status==='card_preview'||j.sources?.[0]?.kind==='公众号卡片'}
 function card(j,assessment){
  const c=el('article','card');c.dataset.id=j.id;
@@ -73,7 +43,7 @@ function card(j,assessment){
  open.onclick=()=>showDetail(j);title.append(open);
  const state=assessment?priorityBadge(assessment):el('span','badge '+(j.bucket==='明显不符'?'conflict':j.bucket==='优先看'?'positive':'warning'),j.bucket);
  top.append(title,state);
- c.append(top,jobCore(j,assessment),ReadingQueue.sourceRow(j.sources,PRODUCT,jobSourceOptions()));
+ c.append(top,jobFacts(j,assessment),ReadingQueue.sourceRow(j.sources,PRODUCT,jobSourceOptions()));
  if(isCardExcerpt(j))c.append(el('p','small','卡片摘录 · 原文待核'));
  const meta=el('div','facts');
  for(const value of [assessment?.type||j.family,j.internship_type,assessment?assessment.schedule.attendance:j.days]){
@@ -1626,7 +1596,7 @@ function renderCareerPeer(target,group,focus=false){
    const panel=el('section','career-peer-card'),job=el('button','career-job',a.j.title);
    job.onclick=()=>showDetail(a.j);
    panel.append(el('h4','',(i?'B':'A')+' · '+(a.company||'机构待核')),job,
-    el('p','career-employer',[a.namedTeam||'团队待核',a.place.where,priorityOpening(a)].join(' · ')),
+    jobFacts(a.j,a),el('p','career-employer',priorityOpening(a)),
     ReadingQueue.sourceRow(a.j.sources||[],PRODUCT,jobSourceOptions()));
    const facts=el('dl','career-peer-facts');
    const row=(term,...values)=>{const note=el('dd');note.append(...values);facts.append(el('dt','',term),note)};
@@ -1748,7 +1718,7 @@ function renderCareerShortlist(target,assessment,scoped){
   }else entry.dataset.careerTier=a.choice.tier;
   title.onclick=()=>showDetail(a.j);
   const proof=priorityWork(a);
-  entry.append(el('p','career-employer',[a.company,a.namedTeam,a.place.where].filter(Boolean).join(' · ')),title,
+  entry.append(title,jobFacts(a.j,a),
    platformRow(a),el('p','career-opening',priorityOpening(a)),ReadingQueue.sourceRow(a.j.sources||[],PRODUCT,jobSourceOptions()),
    el('p','career-duty',proof));
    if(a.career.decisionUse)entry.append(el('p','career-business',a.career.decisionUse));
@@ -2124,15 +2094,14 @@ function showDetail(j,open=true){
  const assessment=financeAssessments().get(j.id),sourceOptions=jobSourceOptions();
  const h=el('div','detail-intro'),title=el('h2','',j.title);
  title.id='detail-title';
- h.append(title,jobCore(j,assessment),ReadingQueue.sourceRow(j.sources,PRODUCT,sourceOptions),
+ h.append(title,jobFacts(j,assessment),ReadingQueue.sourceRow(j.sources,PRODUCT,sourceOptions),
   assessment?priorityBadge(assessment):el('span','badge warning',j.bucket));
  if(!assessment)h.append(el('p','detail-why',j.why),el('p','notice',barrier(j)));
  d.append(h);
  if(assessment?.resume)d.append(renderResumeDetail(assessment.resume));
  if(assessment)d.append(renderFinancePriority(assessment));
  const apply=el('div','apply-box');apply.append(el('h3','','投递方式'));if(j.application_url)apply.append(link('打开投递入口 ↗',j.application_url));for(const email of j.emails){const row=el('div','email-row');row.append(el('span','',email));const b=el('button','','复制邮箱');b.onclick=async()=>{try{await navigator.clipboard.writeText(email);b.textContent='已复制 ✓';toast('投递邮箱已复制')}catch{toast('复制失败，请选中邮箱复制')}};row.append(b);apply.append(row)}if(!j.application_url&&!j.emails.length)apply.append(el('p','muted','投递方式尚未取得，请查看原文来源。'));if(j.application_note)apply.append(el('p','hint',j.application_note));const acts=el('div','cardactions');acts.append(feedbackButton(j,'saved','收藏'),feedbackButton(j,'applied','标记已投递'),feedbackButton(j,'ignored','忽略'));apply.append(acts);
- const place=j.location_flexibility_quote?`地点不限（原文「${j.location_flexibility_quote}」）`:j.cities.join(' / ')||assessment?.place.where;
- const facts=el('div','facts detail-facts');for(const[k,v]of[['地点',place],['类型',j.internship_type],['出勤',assessment?assessment.schedule.attendance:j.days],['时长',assessment?assessment.schedule.duration:j.months],['补贴',j.pay],['截止',j.deadline],['远程',j.remote_arrangement],['到岗',assessment?assessment.schedule.start:j.start],['状态',assessment?priorityOpening(assessment):j.opening_status]])fact(facts,k,v);d.append(facts);
+ const facts=el('div','facts detail-facts');for(const[k,v]of[['类型',j.internship_type],['出勤',assessment?assessment.schedule.attendance:j.days],['时长',assessment?assessment.schedule.duration:j.months],['补贴',j.pay],['截止',j.deadline],['远程',j.remote_arrangement],['到岗',assessment?assessment.schedule.start:j.start],['状态',assessment?priorityOpening(assessment):j.opening_status]])fact(facts,k,v);d.append(facts);
  const jd=el('details','jd');jd.open=!assessment;jd.append(el('summary','',isCardExcerpt(j)?'卡片已知信息':'原始 JD'),el('pre','',j.original));d.append(jd,apply);const grid=el('div','detailgrid'),a=el('div'),b=el('div');a.append(el('h3','','① 职业方向'),el('p','',j.matching.direction.reason),el('div','quote',unknown(j.matching.direction.quote)),el('h3','','② 当前竞争力'));for(const x of j.matching.competitiveness.evidence)a.append(el('p','',x.experience+'：'+x.note),el('div','quote',x.quote));if(!j.matching.competitiveness.evidence.length)a.append(el('p','','尚无明确经历证据。'));a.append(el('h3','','主要缺口'));for(const x of j.matching.competitiveness.gaps)a.append(el('p','',x.mandatory?'要求需补证':'偏好 / 加分，非硬门槛'),el('div','quote',x.quote));if(!j.matching.competitiveness.gaps.length)a.append(el('p','','JD 未提供可进一步核对的技能要求。'));table(b,['条件','状态','JD 原句 / 解释'],j.matching.eligibility.conditions.map(x=>[x.name,x.state,(x.quote||'JD 未写明')+'；'+x.reason]));b.prepend(el('h3','','③ 可投条件'));b.append(el('h3','','④ 机会质量'),el('p','',j.matching.quality.note),el('p','','职责性质：'+j.work_nature),el('div','quote','留用原话：'+unknown(j.conversion_quote)));grid.append(a,b);
  if(assessment){const conditions=el('details');conditions.append(el('summary','','完整匹配条件'),grid);d.append(conditions)}else d.append(grid);
  for(const version of j.repost_versions||[]){

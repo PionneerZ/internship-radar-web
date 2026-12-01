@@ -3,6 +3,42 @@
 window.ReadingQueue = (() => {
  const el=(tag,cls,value)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value!=null)n.textContent=value;return n;};
  const time=v=>v&&Number.isFinite(Date.parse(v))?new Date(v).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}):'暂无记录';
+ const workplaceField=/^(?:[【\[]\s*)?(?:实习(?:地点|地址|城市)|工作(?:地点|地址|城市)|办公(?:地点|地址)|具体地址|地点|坐标|base(?:\s*地点?)?|location)\s*(?:[】\]]\s*[:：]?\s*(.*)|[:：]\s*(.*))?$/i;
+ const unavailableFact=/^(?:未知|未注明|未披露|待确认|待核|待定|机构未知|机构待核|团队待核|地点未注明|[-—])$/;
+ const usable=value=>typeof value==='string'&&value.trim()&&!unavailableFact.test(value.trim())?value.trim():'';
+ function jobWorkplace(job){
+   const cities=[...new Set((job.cities?.length?job.cities:(job.city||'').split(/\s*\/\s*/)).map(usable).filter(Boolean))];
+   const lines=(job.original||'').split(/\r?\n/).map(line=>line.trim().replace(/^(?:[•·●-]|[（(]?\d{1,2}[、.．）)])\s*/,''));
+   const excerpts=[];
+   for(const [index,line] of lines.entries()){
+    const match=workplaceField.exec(line);
+    if(!match)continue;
+    const inline=match[1]||match[2];
+    const possible=inline||lines.slice(index+1).find(Boolean)||'';
+    const value=usable(possible.split(/[；;]\s*(?=(?:联系人|简历|投递|邮箱|微信|面试|宣讲))/)[0]);
+    if(!value||value.length>150||/[:：@]|(?:面试|宣讲)(?:地点|地址|现场)|^https?:\/\//i.test(value))continue;
+    if(!inline&&!cities.some(city=>value.includes(city)))continue;
+    if(value!==cities.join(' / ')&&value!=='不限')excerpts.push(value);
+   }
+   if(job.location_flexibility_quote)excerpts.unshift(job.location_flexibility_quote);
+   return {place:job.location_flexibility_quote?'地点不限':cities.join(' / '),quotes:[...new Set(excerpts)]};
+ }
+ function jobFacts(job,{company,team}={}){
+   const block=el('dl','job-core');
+   const employer=usable(company)||usable(job.company);
+   const hiringTeam=usable(team)||usable(job.team);
+   const {place,quotes}=jobWorkplace(job);
+   const address=el('dd','place');
+   address.append(el('strong','',place||quotes[0]||'地点待取得'));
+   for(const quote of place?quotes:quotes.slice(1))address.append(el('span','job-fact-note',quote));
+   const identity=el('dd','company',employer||'机构待取得');
+   if(hiringTeam&&hiringTeam!==employer)identity.append(el('span','job-fact-note',hiringTeam));
+   block.append(el('dt','','招聘机构'),identity,el('dt','','实习地点'),address);
+   return block;
+ }
+ function jobSourceOptions(){
+   return window.RadarPublication?{ownerLink:'https://pionneerz.github.io/internship-radar-web/owner.html'}:{showGroupNames:true};
+ }
  function sourceLabel(source,catalog,{showGroupNames=false}={}){
   const name=source.name||'',kind=source.kind||'',url=source.url||'';
   const local=location.port==='18936'&&['127.0.0.1','localhost','[::1]'].includes(location.hostname);
@@ -26,9 +62,10 @@ window.ReadingQueue = (() => {
   const row=el('div','rq-job-sources');
   const labels=[...new Set(sources.map(source=>sourceLabel(source,catalog,options)))];
   row.append(el('span','rq-source-label','来源'));
-  for(const label of labels.slice(0,2))row.append(el('span','rq-source-chip',label));
+   const visible=labels.filter((label,index)=>index<2||(options?.showGroupNames&&label.startsWith('微信群 · ')));
+   for(const label of visible)row.append(el('span','rq-source-chip',label));
   if(!labels.length)row.append(el('span','rq-source-chip','来源待核实'));
-  if(labels.length>2)row.append(el('span','rq-source-more',`另 ${labels.length-2} 个来源`));
+   if(labels.length>visible.length)row.append(el('span','rq-source-more',`另 ${labels.length-visible.length} 个来源`));
   if(options?.ownerLink&&labels.includes('招聘微信群')){
    const owner=el('a','rq-source-more','登录查看群名');
    owner.href=options.ownerLink;
@@ -594,5 +631,5 @@ window.ReadingQueue = (() => {
   for(const d of c.daily||[])detail.append(el('p','',`${d.date}：新发现 ${d.discovered} / 首次读全 ${d.completed}`));
   detail.append(el('p','rq-muted','72 个日历小时内至少 60 个小时有真实样本，连续三日读全不落后新增且总积压下降，才认定追上；未满足时不估算清空日期。'));root.append(detail);
  }
- return {mount,mountClues,show,decisions,decisionInWindow,decisionReady,decisionNeedsInformation,decisionToday,decisionNew,decisionOpen,decisionMissing,weekQueue,weekPriority:q=>weekQueue(q)?.priority,sourceLabel,sourceRow};
+ return {mount,mountClues,show,decisions,decisionInWindow,decisionReady,decisionNeedsInformation,decisionToday,decisionNew,decisionOpen,decisionMissing,weekQueue,weekPriority:q=>weekQueue(q)?.priority,sourceLabel,sourceRow,jobFacts,jobWorkplace,jobSourceOptions};
 })();
