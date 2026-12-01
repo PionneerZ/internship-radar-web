@@ -36,17 +36,23 @@ window.ReadingQueue = (() => {
  const kinds={internship:'实习招聘',roundup:'岗位汇总',employment:'全职招聘',recruitment:'招聘 · 性质待确认',
               exam:'招考与专项',update:'面试与录取进度',career:'求职资料与活动',news:'资讯与通知',unknown:'类型待确认'};
  const bases={title:'标题',card:'原卡片',body:'已取得的正文',none:'缺少有效材料'};
- const stages={queued:'排队等读取',verification:'实际触发验证',parse:'正文解析失败',images:'文章图片待补',complete:'已读全',location_skipped:'明确异地已跳过'};
+ const stages={queued:'排队等读取',verification:'实际触发验证',parse:'正文解析失败',images:'文章图片待补',media_review:'内嵌视频待复核',complete:'已读全',location_skipped:'明确异地已跳过'};
  const unread=a=>a.stage!=='complete'&&a.stage!=='location_skipped';
  const filtered=a=>unread(a)&&a.read_priority==='skip';
  const priority=a=>unread(a)&&a.read_priority==='focus';
  const sample=a=>unread(a)&&a.read_priority==='sample';
  const direction=a=>unread(a)&&a.read_priority==='clue';
  const pending=a=>priority(a)||(unread(a)&&!filtered(a)&&['automatic','cooldown','limited'].includes(a.action?.mode));
+ const bodyPending=a=>a.stage!=='images'&&a.stage!=='media_review';
+ function pendingCounts(rows){
+  const images=rows.filter(a=>a.stage==='images').length;
+  const media=rows.filter(a=>a.stage==='media_review').length;
+  return {total:rows.length,body:rows.length-images-media,images,media};
+ }
+ const pendingText=counts=>`正文 ${counts.body} · 文章图片 ${counts.images}${counts.media?` · 视频待复核 ${counts.media}`:''}`;
  function weekQueue(q){
   if(!q?.items)return null;
-   const queued=q.items.filter(pending),images=queued.filter(a=>a.stage==='images').length;
-   return {priority:q.items.filter(priority).length,sample:q.items.filter(sample).length,classified:q.items.filter(direction).length,total:queued.length,body:queued.length-images,images};
+   return {priority:q.items.filter(priority).length,sample:q.items.filter(sample).length,classified:q.items.filter(direction).length,...pendingCounts(q.items.filter(pending))};
  }
  function readingAction(a){
    return a.action||{label:a.stage_label,next_action:a.reason,retry_at:a.next_retry_at};
@@ -294,7 +300,7 @@ window.ReadingQueue = (() => {
     ['ready','岗位资料齐备',jobs.filter(decisionReady).length,'机构、岗位、地点、职责和条件'],
     ['information_gaps','岗位资料待补',wanted.length,top||'查看岗位仍缺的资料'],
     ['open','已确认开放',jobs.filter(isOpen).length,'官方来源确认开放'],
-    ['pending','待补读',backlog?.total??'—',backlog?`正文 ${backlog.body} · 文章图片 ${backlog.images}`:'补读清单暂不可用'],
+    ['pending','待补读',backlog?.total??'—',backlog?pendingText(backlog):'补读清单暂不可用'],
     ['gaps','来源与原图缺口',queue?gaps:'—','含历史 · 群图和来源同步'],
    ];
   const active=document.activeElement?.dataset.decision;
@@ -382,13 +388,15 @@ window.ReadingQueue = (() => {
   detail.append(list);return detail;
  }
  function renderBatchHelp(s){
-   const q=s.queue,all=[...(q.items||[]),...(q.retained_items||[])],queued=all.filter(pending),images=queued.filter(a=>a.stage==='images').length;
+    const q=s.queue,all=[...(q.items||[]),...(q.retained_items||[])];
+    const counts=pendingCounts(all.filter(pending));
   s.scheduleTitle.textContent=`补读原因与其他缺口 · ${s.images.length} 张群图`;
   s.batchHelp.replaceChildren();
   const groups=new Map();for(const image of s.images){const name=image.source||'已授权招聘来源';groups.set(name,(groups.get(name)||0)+1);}
   const entries=[
-     ['正文待补（含历史）',`${queued.length-images} 篇`,q.cooldown_until?`验证冷却至 ${time(q.cooldown_until)}，到期先正常试读 1 篇，成功后接续。`:'优先处理有岗位证据缺口的文章和相关招聘汇总。','补读完成后按原文更新岗位资料。','body'],
-   ['文章图片待补（含历史）',images+' 篇','已读正文片段仍可查看；后台继续寻找和识别完整图片。空 OCR 不会被当作完成。','只有缺失的新原图或可靠复核能补齐的部分会继续明确保留。','images'],
+     ['正文待补（含历史）',`${counts.body} 篇`,q.cooldown_until?`验证冷却至 ${time(q.cooldown_until)}，到期先正常试读 1 篇，成功后接续。`:'优先处理有岗位证据缺口的文章和相关招聘汇总。','补读完成后按原文更新岗位资料。','body'],
+   ['文章图片待补（含历史）',counts.images+' 篇','已读正文片段仍可查看；后台继续寻找和识别完整图片。空 OCR 不会被当作完成。','只有缺失的新原图或可靠复核能补齐的部分会继续明确保留。','images'],
+   ...(counts.media?[['内嵌视频待复核',counts.media+' 篇','正文和原图已读。','可在个人版查看已保存内容。','media_review']]:[]),
    ['群图未读全',s.images.length+' 张 / '+groups.size+' 个来源',[...groups].map(([name,count])=>name+' '+count+' 张').join('；')||'当前没有群图片缺口。','后台每 30 分钟重查原图，也会从已保存的招聘文章查找清晰同版。','group_images'],
    ['来源历史待同步',(q.source_gaps||[]).length+' 个来源','后台每 2 分钟检查已授权的本机微信来源。','具体来源的历史同步情况见下方。','sources']
   ];
@@ -415,11 +423,11 @@ window.ReadingQueue = (() => {
   s.digest.replaceChildren();s.screening.replaceChildren();
   const evidence=candidates.filter(a=>unread(a)&&!filtered(a)&&a.card_evidence);
   const focus=candidates.filter(priority),checks=candidates.filter(sample).length;
-  const images=focus.filter(a=>a.stage==='images').length,quick=candidates.filter(direction);
+  const quick=candidates.filter(direction);
   const period=s.period==='week'?'近七天':s.period==='retained'?'七天以前':'全部保留记录';
    s.heading.textContent=`${period}补读速览 · ${candidates.filter(pending).length} 篇待补`;
   const summary=[
-   ['priority',focus.length,'优先补读',`正文 ${focus.length-images} · 图片 ${images}`],
+   ['priority',focus.length,'优先补读',pendingText(pendingCounts(focus))],
     ['sample',checks,'方向待核对','原文读取后更新方向'],
     ['direction',quick.length,'已按标题／简介归类',`金融 ${quick.filter(a=>a.role_clue?.topic==='finance').length} · 产品 ${quick.filter(a=>a.role_clue?.topic==='product').length}`],
    ['filtered',candidates.filter(filtered).length,'已筛除','可查看原因和原卡片'],
@@ -441,7 +449,7 @@ window.ReadingQueue = (() => {
     case 'priority':return priority(a);
     case 'recovered':return a.client_recovered===true;
     case 'pending':return pending(a);
-    case 'body':return pending(a)&&a.stage!=='images';
+    case 'body':return pending(a)&&bodyPending(a);
     case 'direction':return direction(a);
     case 'sample':return sample(a);
     case 'filtered':case 'deferred':return filtered(a);
@@ -468,7 +476,7 @@ window.ReadingQueue = (() => {
   const groups=groupPreviews(all),folded=all.length-groups.length;
   const size=12,total=Math.max(1,Math.ceil(groups.length/size));s.page=Math.min(Math.max(0,s.page),total-1);
    const notes={catalog:'含已读与待补',class_pending:'等待自动补齐可判定的材料',class_review:'当前材料指向不同岗位方向',
-    priority:'待补正文或文章图片',pending:'待补正文或文章图片',body:'后台等待补齐的正文',direction:'按标题或简介归类的岗位线索',sample:'等待原文确定招聘方向',filtered:'已退出自动取文，保留原卡片和原因',deferred:'已退出自动取文，保留原卡片和原因',card_evidence:'查看已收到的职责或条件，原文仍待补',formal_review:'按标题或简介识别，实际读全单列',location_skipped:'按地点跳过，未计为读全'};
+    priority:'待补正文、文章图片或复核内嵌内容',pending:'待补正文、文章图片或复核内嵌内容',body:'后台等待补齐的正文',media_review:'已取得正文和原图',direction:'按标题或简介归类的岗位线索',sample:'等待原文确定招聘方向',filtered:'已退出自动取文，保留原卡片和原因',deferred:'已退出自动取文，保留原卡片和原因',card_evidence:'查看已收到的职责或条件，原文仍待补',formal_review:'按标题或简介识别，实际读全单列',location_skipped:'按地点跳过，未计为读全'};
   s.result.textContent=`${all.length} 篇符合筛选 · ${period} · ${notes[s.stage]||'优先显示已有内容'}${folded?` · 已折叠 ${folded} 篇相同预览`:''}`;
   if(!all.length)s.list.append(el('p','rq-empty','没有符合筛选的内容。重置筛选可查看其他未读任务。'));
   for(const group of groups.slice(s.page*size,(s.page+1)*size)){
@@ -486,7 +494,7 @@ window.ReadingQueue = (() => {
   if(a.official_matches?.length)row.append(el('p','rq-official','官方原帖已核实 · 微信转载仍未读全'));
   row.append(el('p','rq-next-action',action.next_action));
    const note=action.retry_at?retry(action.retry_at):action.blocker==='image_review'?'等待新增原图或有效复核，不重复空跑 OCR':a.stage==='complete'?'岗位状态以最新原文为准':filtered(a)||a.stage==='location_skipped'?'已保留来源记录':action.blocker==='metadata_sample'?'保留少量抽查名额':'后台保留任务，等待可处理条件';
-  row.append(el('p','rq-retry',note));
+   if(a.stage!=='media_review')row.append(el('p','rq-retry',note));
   for(const gap of action.image_gaps||[])row.append(el('span','rq-gap-tag',`第 ${gap.number} 张 · ${gap.reason}`));
   const hint=a.card_evidence,evidence=el('div','rq-evidence');
    const label=hint?({duties:'卡片职责片段',requirement:'标题注明的条件',operations:'卡片职责 · 运营支持线索'})[hint.kind]+' · 原文待补':({body:'已读正文片段',card:'仅有原卡片介绍',title:'仅有标题，正文尚未取得'})[a.excerpt_kind];
