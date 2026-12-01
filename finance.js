@@ -967,8 +967,9 @@ function requirementClauses(requirements){
 function financeSchedule(conditions){
  const format=condition=>{
   if(!condition?.quote)return null;
-  const labels={偏好:'优先条件',可协商:'可调整'};
-  return labels[condition.state]?labels[condition.state]+' · '+condition.quote:condition.quote;
+  const labels={preference:'优先条件',flexible:'可调整',偏好:'优先条件',可协商:'可调整'};
+  const label=labels[condition.jd_kind||condition.state];
+  return label?label+' · '+condition.quote:condition.quote;
  };
  const find=name=>format(conditions.find(item=>item.name===name));
  const attendance=find('每周出勤'),duration=find('实习时长'),start=find('到岗日期');
@@ -1040,7 +1041,8 @@ function financeAssessment(j,data,now){
   /模型|定价|随机过程/.test(skill)?'建模或定价能力待核':englishGate.test(skill)?'JD 英语门槛待核':
   /Bloomberg|彭博/i.test(skill)?'金融终端熟练度待核':/Wind|万德/i.test(skill)?'Wind 熟练度待核':'JD 要求的专业技能或经历待核'):'';
  const specialist=unprovenSkill&&Boolean(technical||specialistEnglish.test(skill));
-  const hardUnknown=conditions.find(c=>c.state==='未知'&&c.quote&&c.name!=='实习地点'&&c.name!=='银行专业岗开关'&&
+ const hardUnknown=conditions.find(c=>c.state==='未知'&&c.quote&&c.name!=='实习地点'&&c.name!=='银行专业岗开关'&&
+   !['preference','flexible','range'].includes(c.jd_kind)&&
    (c.name!=='毕业届别'||j.cohort)&&requirementClauses([c.quote]).some(line=>!preferredCondition.test(line)));
   const hasEntry=Boolean(j.application_url||j.emails?.length);
    const reviewCondition=gap||(credential?'证书/从业资格待核':hardUnknown?hardUnknown.name+'待核':!hasEntry?'投递入口待核':'');
