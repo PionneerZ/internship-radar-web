@@ -843,9 +843,10 @@ function productPick(j,snapshot,profile,now){
 }
 
 function priorityOwner(){
- const local=location.protocol==='http:'&&location.port==='18936'&&['127.0.0.1','localhost','[::1]'].includes(location.hostname);
  const profile=DATA?.profile;
- return local&&!window.RadarPublication&&Boolean(profile?.education?.length&&profile.priorities?.length&&profile.internship_cities?.length);
+ // The shared projection removes these fields. An authenticated owner on the gateway
+ // receives the same projected profile as the loopback workbench.
+ return !window.RadarPublication&&Boolean(profile?.education?.length&&profile.priorities?.length&&profile.internship_cities?.length);
 }
 
 const workOwnership=/^(?:在[^，。；]{1,25}(?:带领|指导)下[，,]?\s*)?(?:独立(?:完成|开展|撰写)?|主导|负责|撰写|搭建|构建|开发|编制)/;
