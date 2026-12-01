@@ -993,10 +993,36 @@ const resumeOperations=(comparisonMethod?.resume_screen?.operations||[]).map(
   rule=>({...rule, pattern:new RegExp(rule.pattern)})
 );
 const requireOperationCoverage=comparisonMethod?.resume_screen?.coverage_policy==='explicit_operations';
+const separateDeliverables=comparisonMethod?.resume_screen?.secondary_policy==='separate_deliverables';
+const resumeListAction=/撰写|编制|搭建|构建|建模|估值分析|专项核查|尽职调查|尽调|绩效归因|组合归因|信息抽取/;
 
-function resumeWorkPair(j,sample,jd,matchesArtifact,scope,requiredActions){
+function isSecondaryResumeDuty(quote){
+ return [financeSales,financeSupport,financeExecution].some(pattern=>pattern.test(quote));
+}
+
+function resumeDutyClauses(lines,secondary){
+ const duties=new Map();
+ for(const line of lines){
+  const mixed=secondary.includes(line);
+  if(mixed&&(!separateDeliverables||resumeIncidentalDuty.test(line)||resumeObservation.test(line.replace(assignmentLead,''))))continue;
+  const inheritedLead=mixed&&resumeLeadDuty.test(line.replace(resumeGuidance,''));
+  for(const clause of line.split(assignmentBoundary)){
+   const listed=mixed&&isSecondaryResumeDuty(clause);
+   for(const fragment of listed?clause.split('、'):[clause]){
+    const jd=fragment.trim();
+    if(!jd||resumeDocumentOnly.test(jd)||resumeIncidentalDuty.test(jd)||resumeObservation.test(jd.replace(assignmentLead,'')))continue;
+    if(listed&&(isSecondaryResumeDuty(jd)||!resumeListAction.test(jd)))continue;
+    const lead=Boolean(inheritedLead||resumeLeadDuty.test(jd.replace(resumeGuidance,''))||duties.get(jd));
+    duties.set(jd,lead);
+   }
+  }
+ }
+ return [...duties].map(([jd,lead])=>({jd,lead}));
+}
+
+function resumeWorkPair(j,sample,{jd,lead},matchesArtifact,scope,requiredActions){
  const sameScope=scope(j,jd);
- const responsibilityGap=resumeLeadDuty.test(jd.replace(resumeGuidance,''))&&
+ const responsibilityGap=lead&&
   !(sample.contribution==='delivered'&&sample.quote.split(/[。；;]/).some(
    clause=>resumeSelfEvidence.test(clause)&&matchesArtifact(clause)));
  const verifiedActions=requiredActions.filter(rule=>rule.pattern.test(sample.quote));
@@ -1030,13 +1056,10 @@ function resumeScreen(a,profile){
  if(isCardExcerpt(j)||a.unclearRole||j.identity_review?.state==='changed_needs_review'){
   return result('review','岗位职责或实际分工需要核对。');
  }
- const duties=[...new Set(a.resumeDuties.filter(quote=>!a.secondary.includes(quote))
-  .flatMap(line=>line.split(assignmentBoundary).map(quote=>quote.trim()))
-  .filter(quote=>quote&&!resumeDocumentOnly.test(quote)&&!resumeIncidentalDuty.test(quote)&&
-    !resumeObservation.test(quote.replace(assignmentLead,''))))].map(jd=>({
-  jd,
-  actions:resumeOperations.filter(rule=>rule.pattern.test(jd)&&
-    !(rule.kind==='valuation'&&resumeModelAlternative.test(jd))),
+ const duties=resumeDutyClauses(a.resumeDuties,a.secondary).map(duty=>({
+  ...duty,
+  actions:resumeOperations.filter(rule=>rule.pattern.test(duty.jd)&&
+    !(rule.kind==='valuation'&&resumeModelAlternative.test(duty.jd))),
   verified:new Set(),
  }));
  const pairs=[];
@@ -1046,7 +1069,7 @@ function resumeScreen(a,profile){
   const actionRules=resumeOperations.filter(rule=>rule.kind===sample.kind);
   const matchesArtifact=quote=>artifact.test(quote)||actionRules.some(rule=>rule.pattern.test(quote));
    const matches=duties.filter(duty=>matchesArtifact(duty.jd)).map(duty=>{
-    const pair=resumeWorkPair(j,sample,duty.jd,matchesArtifact,scope,duty.actions.filter(rule=>rule.kind===sample.kind));
+     const pair=resumeWorkPair(j,sample,duty,matchesArtifact,scope,duty.actions.filter(rule=>rule.kind===sample.kind));
     for(const action of pair.verifiedActions)duty.verified.add(action.id);
     return pair;
    });
