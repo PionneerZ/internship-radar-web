@@ -1083,7 +1083,7 @@ function financeAssessment(j,data,now){
   skills:unprovenSkill?[...new Set([technical,english].filter(Boolean))]:[],conflicts,due};
 }
 
-const financeRankingVersion='chen-role-evidence-v22';
+const financeRankingVersion='chen-role-evidence-v23';
 
 function financeRanking({career,companyValue,platform,direct=[],transferable=[],hasEntry}){
  // Each level compares one kind of evidence. Repeated phrases cannot add weight.
