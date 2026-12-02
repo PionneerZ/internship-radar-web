@@ -639,7 +639,7 @@ window.ReadingQueue = (() => {
       (cardView?Number(Boolean(b.card_evidence.job_id))-Number(Boolean(a.card_evidence.job_id)):previewRank(b)-previewRank(a))||Number(a.read_priority==='sample')-Number(b.read_priority==='sample')||String(b.seen_at||'').localeCompare(a.seen_at||''));
    const groups=recon?all.map(first=>({first,others:[]})):groupPreviews(all),folded=all.length-groups.length;
   const size=12,total=Math.max(1,Math.ceil(groups.length/size));s.page=Math.min(Math.max(0,s.page),total-1);
-    const notes={catalog:'含已读与待补',reconciled:'按文章时间倒序',class_pending:'等待自动补齐可判定的材料',class_review:'当前材料指向不同岗位方向',
+    const notes={catalog:'含已读与待补',reconciled:'按文章时间倒序',class_pending:'自动补读后重新分类',class_review:'核对原文用途、岗位方向或相互冲突的线索',
     priority:'待补正文、文章图片或复核内嵌内容',pending:'待补正文、文章图片或复核内嵌内容',body:'后台等待补齐的正文',media_review:'已取得正文和原图',direction:'按标题或简介归类的岗位线索',sample:'等待原文确定招聘方向',filtered:'已退出自动取文，保留原卡片和原因',deferred:'已退出自动取文，保留原卡片和原因',card_evidence:'查看已收到的职责或条件，原文仍待补',formal_review:'按标题或简介识别，实际读全单列',location_skipped:'按地点跳过，未计为读全'};
   s.result.textContent=`${all.length} 篇符合筛选 · ${period} · ${notes[s.stage]||'优先显示已有内容'}${folded?` · 已折叠 ${folded} 篇相同预览`:''}`;
   if(!all.length)s.list.append(el('p','rq-empty','没有符合筛选的内容。重置筛选可查看其他未读任务。'));
