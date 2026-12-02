@@ -10,6 +10,8 @@ const ticketPattern = /^radar\.v1\.([0-9]{10})\.[a-f0-9]{64}$/;
 const unpaired = '请在电脑的实习雷达打开「手机实时版」，用手机相机扫码，在这台设备上完成绑定。';
 let pairKey = '';
 let attempt = null;
+let retryTimer;
+let failures = 0;
 
 function decodeBase64(value) {
   const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
@@ -18,14 +20,16 @@ function decodeBase64(value) {
 
 async function connect() {
   if (!pairKey || attempt) return;
+  clearTimeout(retryTimer);
   const controller = new AbortController();
   attempt = controller;
-  const timeout = setTimeout(() => controller.abort(), 14000);
+  const timeout = setTimeout(() => controller.abort(), 24000);
   retryButton.hidden = true;
   statusText.textContent = '正在连接个人实时版…';
   const fetchOptions = {cache: 'no-store', signal: controller.signal, redirect: 'error'};
   try {
-    const response = await fetch('./data/owner-route.json', fetchOptions);
+    const routePath = './data/owner-route.json' + (failures ? '?v=' + Math.floor(Date.now()/60000) : '');
+    const response = await fetch(routePath, fetchOptions);
     if (!response.ok) throw new Error('route');
     const route = await response.json();
     if (route.schema !== 1 || !route.available || !/^[a-zA-Z0-9_-]{16}$/.test(route.nonce)
@@ -52,7 +56,13 @@ async function connect() {
     if (pairKey && attempt === controller) {
       statusText.textContent = error.name === 'OperationError'
         ? '此设备的绑定已失效，请在电脑的「手机实时版」重新扫码。'
-        : '个人实时连接暂时不可用。可以查看最近发布的看板，稍后重新连接。';
+        : '个人页暂时连不上，正在自动重连。也可返回实习雷达查看最近更新。';
+      if (error.name !== 'OperationError') {
+        const delay = [3000, 12000, 60000][Math.min(failures++, 2)];
+        retryTimer = setTimeout(() => {
+          if (!document.hidden && navigator.onLine) connect();
+        }, delay);
+      } else failures = 0;
       retryButton.hidden = false;
     }
   } finally {
@@ -63,6 +73,8 @@ async function connect() {
 
 retryButton.addEventListener('click', connect);
 unpairButton.addEventListener('click', () => {
+  clearTimeout(retryTimer);
+  failures = 0;
   attempt?.abort();
   attempt = null;
   pairKey = '';
@@ -91,4 +103,8 @@ function readBinding() {
 }
 
 window.addEventListener('hashchange', readBinding);
+window.addEventListener('online', () => { if (failures) connect(); });
+document.addEventListener('visibilitychange', () => {
+  if (failures && !document.hidden && navigator.onLine) connect();
+});
 readBinding();
