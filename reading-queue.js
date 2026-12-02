@@ -36,6 +36,57 @@ window.ReadingQueue = (() => {
    block.append(el('dt','','招聘机构'),identity,el('dt','','实习地点'),address);
    return block;
  }
+ function jobRoutes(job){
+   if(Array.isArray(job.role_evidence?.routes))return job.role_evidence.routes;
+   return [job.application_url,...(job.emails||(job.email?[job.email]:[])).map(email=>'mailto:'+email)].filter(Boolean);
+ }
+ function applicationLinks(job){
+   const links=el('span','job-application-links');
+   for(const route of jobRoutes(job)){
+    if(!/^https:\/\/|^mailto:[^?\s]+@[^?\s]+$/i.test(route))continue;
+    const email=route.startsWith('mailto:');
+    const a=el('a','',email?route.slice(7):'打开岗位投递页 ↗');
+    a.href=route;
+    if(!email){a.target='_blank';a.rel='noopener noreferrer';}
+    links.append(a);
+   }
+   return links;
+ }
+ function jobEvidence(job,{duties,requirements,attendance,duration,start,opening}={}){
+   const block=el('dl','job-core job-evidence');
+   const add=(label,value)=>{
+    const field=el('dd');
+    field.append(value);
+    block.append(el('dt','',label),field);
+    return field;
+   };
+   function quotes(label,values,missing){
+    const facts=[...new Set((values||[]).map(usable).filter(Boolean))];
+    if(!facts.length){add(label,el('span','job-evidence-empty',missing));return;}
+    const list=el('ul','job-clauses');
+    for(const fact of facts.slice(0,2))list.append(el('li','',fact));
+    const field=add(label,list);
+    if(facts.length<=2)return;
+    const details=el('details','job-more-clauses');
+    const rest=el('ul','job-clauses');
+    for(const fact of facts.slice(2))rest.append(el('li','',fact));
+    details.append(el('summary','',`其余 ${facts.length-2} 条`),rest);
+    field.append(details);
+   }
+   quotes('工作内容',job.role_evidence?.duties??duties,'正文职责待取得');
+   quotes('应聘要求',job.role_evidence?.requirements??requirements??job.requirements,'原文要求待取得');
+   const when=[usable(attendance)||usable(job.days),usable(duration)||usable(job.months),
+               usable(start)||usable(job.start)].filter(Boolean);
+   const pay=usable(job.pay)||usable(job.salary);
+   if(pay)when.push('补贴 '+pay);
+   if(when.length)add('实习安排',[...new Set(when)].join(' · '));
+   const status=[job.deadline&&`截止 ${job.deadline}`,usable(opening)].filter(Boolean);
+   if(status.length)add('招聘状态',status.join(' · '));
+   const links=applicationLinks(job);
+   const method=add('投递方式',links.childElementCount?links:el('span','job-evidence-empty','未取得可核实的投递入口'));
+   if(links.childElementCount&&usable(job.application_note))method.append(el('p','job-application-note',job.application_note));
+   return block;
+ }
  function jobSourceOptions(){
    return window.RadarPublication?{ownerLink:'https://pionneerz.github.io/internship-radar-web/owner.html'}:{showGroupNames:true};
  }
@@ -631,5 +682,5 @@ window.ReadingQueue = (() => {
   for(const d of c.daily||[])detail.append(el('p','',`${d.date}：新发现 ${d.discovered} / 首次读全 ${d.completed}`));
   detail.append(el('p','rq-muted','72 个日历小时内至少 60 个小时有真实样本，连续三日读全不落后新增且总积压下降，才认定追上；未满足时不估算清空日期。'));root.append(detail);
  }
- return {mount,mountClues,show,decisions,decisionInWindow,decisionReady,decisionNeedsInformation,decisionToday,decisionNew,decisionOpen,decisionMissing,weekQueue,weekPriority:q=>weekQueue(q)?.priority,sourceLabel,sourceRow,jobFacts,jobWorkplace,jobSourceOptions};
+ return {mount,mountClues,show,decisions,decisionInWindow,decisionReady,decisionNeedsInformation,decisionToday,decisionNew,decisionOpen,decisionMissing,weekQueue,weekPriority:q=>weekQueue(q)?.priority,sourceLabel,sourceRow,jobFacts,jobEvidence,jobRoutes,jobWorkplace,jobSourceOptions};
 })();

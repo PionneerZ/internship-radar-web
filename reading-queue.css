@@ -82,3 +82,16 @@
 .job-core dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .job-core .company,.job-core .place{font-size:inherit;font-weight:600}
 .job-fact-note{display:block;font-weight:400;color:var(--muted)}
+.job-evidence{border-top:1px solid var(--line);padding-top:10px;row-gap:8px}
+.job-evidence-empty,.job-more-clauses,.job-application-note{color:var(--muted);font-size:13px}
+.job-clauses{padding-inline-start:16px;margin:0}
+.job-clauses li+li{margin-top:3px}
+.job-more-clauses{margin-top:3px}
+.job-more-clauses summary{cursor:pointer;width:fit-content}
+.job-application-links{display:flex;flex-wrap:wrap;gap:3px 12px}
+.job-application-links a{max-width:100%;overflow-wrap:anywhere}
+.job-application-note{margin:3px 0 0}
+.product-fit{margin:8px 0;padding:8px 12px;background:var(--bg);border:1px solid var(--line);border-radius:7px}
+.product-fit summary{cursor:pointer;font-weight:600}
+.product-fit p,.product-fit blockquote{margin:6px 0;font-size:13px;overflow-wrap:anywhere}
+.product-fit blockquote{border-inline-start:2px solid var(--line);padding-inline-start:10px}
