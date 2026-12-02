@@ -178,6 +178,16 @@
 .owner-plan .resume-panel{margin-bottom:12px}
 .owner-plan #resume-description{color:var(--text)}
 .personal-policy>summary{color:var(--accent);cursor:pointer}
+.personal-practice{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.personal-practice button{max-width:100%;text-align:left;white-space:normal;height:auto;min-height:40px;overflow-wrap:anywhere}
+.practice-gap{margin-block:6px}
+.practice-gap>summary{cursor:pointer;padding-block:4px;color:var(--accent)}
+.practice-gap button{margin-top:6px}
+.personal-practice .strategy-links{margin-top:10px;gap:8px 20px;flex-wrap:wrap}
+@media(max-width:600px){
+ .personal-practice>summary,.practice-gap>summary{padding-block:7px}
+ .personal-practice button{min-height:44px}
+}
 .owner-plan #strategy-plan{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
 .owner-plan #strategy-plan>details[open]{flex-basis:100%}
 .card .personal-proof{display:block;line-height:1.55;padding:9px 12px;border-left:3px solid var(--accent);background:var(--soft);color:var(--text);border-radius:0 6px 6px 0}
