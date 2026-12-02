@@ -307,33 +307,36 @@ window.ReadingQueue = (() => {
   return (Number.isFinite(discovered)&&chinaDate(discovered)===chinaDate(Date.now()))||
     (deadline>=0&&deadline<=7*86400000)||(Number.isFinite(changed)&&chinaDate(changed)===chinaDate(Date.now()));
  }
+ function readingTally(reading){
+  if(!reading)return '';
+  const statuses=[['body_pending','待取正文'],['images_pending','待补原图'],['ocr_pending','待识别图片'],
+   ['access_pending','访问受阻'],['review_pending','待复核'],['removed','原文已撤']];
+  return [`正文和原图已齐 ${reading.complete}/${reading.total}`,
+   ...statuses.filter(([key])=>reading[key]>0).map(([key,label])=>`${label} ${reading[key]}`)].join(' · ');
+ }
  function subscriptionAudit(audit,open){
   const detail=el('details','rq-subscription-audit');
   detail.open=Boolean(open);
-   const connected=audit.accounts.filter(a=>a.listing_state==='latest').length;
-   const unindexed=audit.observed_unindexed||0;
-   const confirmed=audit.recovered_articles+unindexed;
-   const missing=unindexed?` · 已确认漏收待补 ${unindexed} 篇`:'';
-   const gap=confirmed?` · 至少漏收 ${confirmed} 篇`:'';
-   detail.append(el('summary','',`${audit.from.slice(5,10).replace('-','月')}日起 · ${audit.accounts.length} 个公众号对账${gap}`),
-    el('p','',`本机原有 ${audit.local_articles} 篇 · 已确认漏收并补入 ${audit.recovered_articles} 篇${missing} · 核对至 ${time(audit.checked_at)}`));
-   if(audit.accounts.every(a=>Number.isInteger(a.known_articles)&&Number.isInteger(a.complete_articles))){
-    const known=audit.accounts.reduce((total,a)=>total+a.known_articles,0);
-    const complete=audit.accounts.reduce((total,a)=>total+a.complete_articles,0);
-    detail.append(el('p','',`已知推送 ${complete}/${known} 篇正文和原图已齐`));
-   }
-   detail.append(el('p','',`${connected}/${audit.accounts.length} 个号已核查封面推送。漏收总数待完整历史清单核定。`));
-  const list=el('ul');
+  const connected=audit.accounts.filter(a=>a.listing_state==='latest').length;
+  const unindexed=audit.observed_unindexed||0;
+  const confirmed=audit.recovered_articles+unindexed;
+  const missing=unindexed?` · 已确认漏收、待找原文链接 ${unindexed} 篇`:'';
+  const gap=confirmed?` · 至少漏收 ${confirmed} 篇`:'';
+  detail.append(el('summary','',`${audit.from.slice(5,10).replace('-','月')}日起 · ${audit.accounts.length} 个公众号对账${gap}`),
+   el('p','',`本机原有 ${audit.local_articles} 篇 · 补回链接 ${audit.recovered_articles} 篇${missing} · 核对至 ${time(audit.checked_at)}`));
+  if(audit.reading)detail.append(el('p','',readingTally(audit.reading)));
+  detail.append(el('p','',`${connected}/${audit.accounts.length} 个号已核查封面推送。漏收总数待完整历史清单核定。`));
+  const list=el('ul','rq-source-rows');
   for(const a of audit.accounts){
    const row=el('li');
    const local=a.local_articles?`本机 ${a.local_articles} 篇 · 最新 ${time(a.local_at)}`:'本机无记录';
-    const recovered=`补入 ${a.recovered_articles} 篇`+(a.recovered_at?` · 最新 ${time(a.recovered_at)}`:'');
-    const latest=a.latest_check_at?`封面推送已查 ${time(a.latest_check_at)}`:a.listing_state==='identified'?'待验证推送接口':'待核对账号';
-    row.append(el('strong','',a.name),el('span','',local),el('span','',recovered));
-    if(a.known_articles>0)row.append(el('span','',`已知推送 ${a.complete_articles}/${a.known_articles} 篇已读全`));
-    if(a.group_shared_articles>0)row.append(el('span','',`群内转发 ${a.group_shared_articles} 篇 · ${a.group_shared_complete} 篇已读全`));
-    if(a.observed_unindexed)row.append(el('span','rq-intake-warning',`已确认漏收待补 ${a.observed_unindexed} 篇`));
-    row.append(el('span','',latest));
+   const latest=a.latest_check_at?`封面推送已查 ${time(a.latest_check_at)}`:a.listing_state==='identified'?'待验证推送接口':'待核对账号';
+   row.append(el('strong','',a.name),el('span','',local));
+   if(a.recovered_articles)row.append(el('span','',`补回链接 ${a.recovered_articles} 篇`));
+   if(a.reading?.total)row.append(el('span','',readingTally(a.reading)));
+   if(a.group_shared_articles>0)row.append(el('span','',`群内转发 ${a.group_shared_articles} 篇 · ${a.group_shared_complete} 篇已读全`));
+   if(a.observed_unindexed)row.append(el('span','rq-intake-warning',`待找原文链接 ${a.observed_unindexed} 篇`));
+   row.append(el('span','',latest));
    list.append(row);
   }
   detail.append(list);
@@ -347,12 +350,24 @@ window.ReadingQueue = (() => {
   }
   const detail=el('details','rq-group-audit');
   detail.open=Boolean(open);
-  const waiting=g.articles_total-g.articles_complete-g.articles_originals_ocr_pending;
-  detail.append(
-   el('summary','',`${observed} · 群内文章 ${g.articles_complete}/${g.articles_total} 篇已读全`),
-   el('p','',`待取得完整正文或原图 ${waiting} 篇 · 原图已保存、识别未完 ${g.articles_originals_ocr_pending} 篇`),
-   el('p','',`群图片 ${g.image_complete}/${g.image_total} 张原图已识别 · 仅缩略图 ${g.image_thumbnail_only} 张`),
-   el('p','',g.sync_gaps?`${g.sync_gaps} 个群有新会话待同步。统计来自已同步至本机的消息。`:'统计来自已同步至本机的消息。'));
+  detail.append(el('summary','',`${observed} · 群内文章 ${g.articles_complete}/${g.articles_total} 篇已读全`));
+  if(g.reading)detail.append(el('p','',readingTally(g.reading)));
+  detail.append(el('p','',`群图片 ${g.image_complete}/${g.image_total} 张原图已识别 · 仅缩略图 ${g.image_thumbnail_only} 张`));
+  if(g.sync_gaps)detail.append(el('p','rq-intake-warning',`${g.sync_gaps} 个群有新会话待同步。`));
+  if(g.details?.length){
+   const list=el('ul','rq-source-rows');
+   for(const group of g.details){
+    const row=el('li');
+    row.append(el('strong','',group.name),
+     el('span','',`${group.local_messages} 条本机消息${group.latest_at?' · '+time(group.latest_at):''}`));
+    if(group.reading.total)row.append(el('span','',readingTally(group.reading)));
+    if(group.image_total)row.append(el('span','',`群图片 ${group.image_complete}/${group.image_total} 张已识别`));
+    if(group.image_thumbnail_only)row.append(el('span','',`仅缩略图 ${group.image_thumbnail_only} 张`));
+    if(group.local_sync_gap)row.append(el('span','rq-intake-warning','有新会话待同步'));
+    list.append(row);
+   }
+   detail.append(list);
+  }
   return detail;
  }
  function intakeStatus(queue,previous){
@@ -361,10 +376,18 @@ window.ReadingQueue = (() => {
   const line=el('div','rq-intake');line.setAttribute('aria-label','微信来源与正文状态');
   line.append(el('strong','','微信采集 '+time(i.collected_at)),
    el('span','',`群聊最新 ${time(i.group_at)} · 本机公众号最新 ${time(i.account_at)} · 近七天 ${i.accounts_with_messages}/${i.account_total} 个号入库`));
+  const reconciled=i.reconciliation_reading;
+  if(reconciled){
+   const since=reconciled.from.slice(5,10).replace('-','月');
+   const unindexed=reconciled.observed_unindexed?` · 另有 ${reconciled.observed_unindexed} 篇待找原文链接`:'';
+   const tally=el('div','rq-reconciliation');
+   tally.append(el('strong','',`${since}日起对账`),el('span','',readingTally(reconciled)+unindexed));
+   line.append(tally);
+  }
   if(i.group_audit)line.append(groupAudit(i.group_audit,previous.querySelector('.rq-group-audit')?.open));
   if(i.subscription_feed_at)line.append(el('span','','微信订阅列表最近更新 '+time(i.subscription_feed_at)));
   if(i.feed_gap)line.append(el('span','rq-intake-warning','微信订阅列表有更新，已跟踪公众号本机入库落后。'));
-  if(i.recovered_articles)line.append(el('span','',`从微信原文补回 ${i.recovered_articles} 篇 · 最新 ${time(i.recovered_at)}`));
+  if(i.recovered_articles)line.append(el('span','',`从微信补回原文链接 ${i.recovered_articles} 篇 · 最新 ${time(i.recovered_at)}`));
   if(i.subscription_audit)line.append(subscriptionAudit(i.subscription_audit,previous.querySelector('.rq-subscription-audit')?.open));
   if(Date.parse(q.cooldown_until)>Date.now())line.append(el('span','rq-intake-warning','微信正文等待访问验证 · 下次检查 '+time(q.cooldown_until)));
   if(w?.connection==='login_required'||q.local_login){
