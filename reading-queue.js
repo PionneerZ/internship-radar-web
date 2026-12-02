@@ -229,17 +229,23 @@ window.ReadingQueue = (() => {
   s.toggle.setAttribute('aria-expanded',String(s.expanded));
   s.toggle.textContent=s.expanded?'收起线索':`查看全部 · ${s.week.length+s.history.length} 条`;
   s.controls.hidden=!s.expanded;
+  s.status.hidden=!s.expanded;
+  s.panel.querySelector('h2').textContent=s.expanded?'岗位线索':'待补全线索';
+  s.list.replaceChildren();
+  if(!s.expanded){
+   s.result.textContent='';
+   s.more.hidden=true;
+   return;
+  }
   s.status.textContent=`近七天 ${s.week.length} 条 · 按标题或卡片归类，岗位资料待核`;
-  if(!s.expanded&&!s.week.length)s.status.textContent='近七天暂无新线索，可展开查看历史。';
-  const needle=s.expanded?s.search.value.trim().toLocaleLowerCase():'';
-  const pool=s.expanded?s.pool.value:'';
-  const source=s.expanded&&s.period.value==='all'?[...s.week,...s.history]:s.week;
+  const needle=s.search.value.trim().toLocaleLowerCase();
+  const pool=s.pool.value;
+  const source=s.period.value==='all'?[...s.week,...s.history]:s.week;
   const rows=source.filter(a=>(!pool||a.role_clue.pool===pool)&&(!needle||
    [a.role_clue.heading,a.role_clue.label,a.title].join(' ').toLocaleLowerCase().includes(needle)))
    .sort((a,b)=>Number(a.role_clue.pool==='unassigned')-Number(b.role_clue.pool==='unassigned')||
     String(b.seen_at||'').localeCompare(a.seen_at||''));
-  const groups=groupPreviews(rows),limit=s.expanded?s.limit:3;
-  s.list.replaceChildren();
+  const groups=groupPreviews(rows),limit=s.limit;
   for(const {first:a,others} of groups.slice(0,limit)){
    const clue=a.role_clue,card=el('article','rq-clue');card.dataset.cluePool=clue.pool;
    const label=el('div','rq-clue-label');
@@ -252,7 +258,7 @@ window.ReadingQueue = (() => {
    s.list.append(card);
   }
   s.result.textContent=s.expanded?(groups.length?`显示 ${Math.min(groups.length,limit)} / ${groups.length} 条线索`:'没有符合筛选的线索。'):'';
-  s.more.hidden=!s.expanded||groups.length<=limit;
+  s.more.hidden=groups.length<=limit;
  }
  function jobLink(evidence){
   const finance=evidence.topic==='finance';
@@ -710,8 +716,14 @@ window.ReadingQueue = (() => {
   }
   for(const match of a.official_matches||[]){const jd=el('a','rq-existing-jd','查看官方 JD');jd.href=jobLink(match);actions.append(jd);}
   if(hint?.job_id&&!a.official_matches?.some(m=>m.job_id===hint.job_id)){const jd=el('a','rq-existing-jd','看已收录 JD');jd.href=jobLink(hint);actions.append(jd);}
-  if(s.queue.saved_article_view&&(a.excerpt_kind==='body'||a.stage==='complete'&&a.image_count)&&/^[a-f0-9]{16}$/.test(a.id)){
-   const savedBody=el('a','rq-existing-jd','查看已保存正文');savedBody.href='/article/'+a.id;actions.append(savedBody);
+  if((a.excerpt_kind==='body'||a.stage==='complete'&&a.image_count)&&/^[a-f0-9]{16}$/.test(a.id)){
+   const personal=s.queue.saved_article_view;
+   const label=a.audit_stage==='complete'&&a.image_count?'查看已保存正文和原图':'查看已保存正文';
+   if(personal||window.RadarPublication){
+    const link=el('a','rq-existing-jd',label+(personal?'':' · 个人版'));
+    link.href=personal?'/article/'+a.id:'./owner.html?view=unread&article='+a.id;
+    link.target='_blank';link.rel='noopener noreferrer';actions.append(link);
+   }
   }
   actions.append(originalLink(a,'打开原文 ↗'));foot.append(actions);row.append(foot);
   const detail=el('details','rq-task-detail');detail.open=s.opened.has(a.id);detail.ontoggle=()=>{if(detail.open)s.opened.add(a.id);else s.opened.delete(a.id);};detail.append(el('summary','','处理记录'),el('p','',`实际访问 ${a.attempt_count} 次 · 最近尝试 ${time(a.last_attempt_at)}`),el('p','',`文章首发 ${time(a.published_at)} · 来源记录 ${time(a.seen_at)}，两者不等同。`));

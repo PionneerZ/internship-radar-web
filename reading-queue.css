@@ -30,6 +30,10 @@
 .rq-same-preview p{margin:5px 0}
 .rq-clues{margin:10px 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
 .rq-clues-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rq-clues:has([aria-expanded=false]){margin:0;padding:0;border:0;background:none}
+.rq-clues:has([aria-expanded=false]) .rq-clues-head{justify-content:flex-start}
+.rq-clues:has([aria-expanded=false]) h2{font-weight:500;font-size:14px}
+.rq-clue-list:empty{display:none}
 .rq-clues h2{margin:0;font-size:16px}
 .rq-clues p{margin:3px 0 0}
 .rq-clue-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:7px;margin:8px 0 0}
