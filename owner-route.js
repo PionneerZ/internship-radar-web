@@ -18,6 +18,45 @@ function decodeBase64(value) {
   return Uint8Array.from(atob(base64), character => character.charCodeAt(0));
 }
 
+function encodeBytes(bytes) {
+  return btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+
+async function deviceProof(origin,ticket) {
+  const database = await new Promise((resolve,reject) => {
+    const open = indexedDB.open('radar-owner-device',1);
+    open.onupgradeneeded = () => open.result.createObjectStore('keys');
+    open.onsuccess = () => resolve(open.result);
+    open.onerror = () => reject(open.error);
+  });
+  let pair;
+  try {
+    const generated = async () => crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
+    const get = () => new Promise((resolve,reject) => {
+      const req = database.transaction('keys').objectStore('keys').get('identity');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    pair = await get();
+    if (!pair) {
+      const candidate = await generated();
+      await new Promise((resolve,reject) => {
+        const tx = database.transaction('keys','readwrite');
+        const store = tx.objectStore('keys'), read = store.get('identity');
+        read.onsuccess = () => {pair = read.result || candidate; if (!read.result) store.add(pair,'identity')};
+        tx.oncomplete = resolve;
+        tx.onabort = () => reject(tx.error);
+      });
+    }
+  } finally {database.close()}
+  const time = String(Math.floor(Date.now()/1000));
+  const nonce = encodeBytes(crypto.getRandomValues(new Uint8Array(16)));
+  const invite = sessionStorage.getItem('radar-pending-invite') || '';
+  const message = new TextEncoder().encode(['radar-device-v1',origin,ticket,time,nonce,invite].join('\n'));
+  const sig = await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},pair.privateKey,message);
+  return {time,nonce,invite,pub:encodeBytes(await crypto.subtle.exportKey('raw',pair.publicKey)),sig:encodeBytes(sig)};
+}
+
 async function connect() {
   if (!pairKey || attempt) return;
   clearTimeout(retryTimer);
@@ -51,7 +90,8 @@ async function connect() {
     const readiness = await fetch(`${target.origin}/owner-ready`, {...fetchOptions, credentials: 'omit'});
     if (!readiness.ok || (await readiness.json()).ready !== true || controller.signal.aborted) throw new Error('gateway');
     const params = new URLSearchParams(location.search);
-    const fragment = new URLSearchParams({code:target.ticket});
+    const proof = await deviceProof(target.origin,target.ticket);
+    const fragment = new URLSearchParams({code:target.ticket,device:JSON.stringify(proof),view:'resume'});
     if (['resume','unread'].includes(params.get('view'))) fragment.set('view',params.get('view'));
     if (/^[a-f0-9]{16}$/.test(params.get('article'))) fragment.set('article',params.get('article'));
     location.replace(target.origin+'/login#'+fragment);
@@ -82,15 +122,20 @@ unpairButton.addEventListener('click', () => {
   attempt = null;
   pairKey = '';
   localStorage.removeItem(storageKey);
+  sessionStorage.removeItem('radar-pending-invite');
+  indexedDB.deleteDatabase('radar-owner-device');
   statusText.textContent = unpaired;
   retryButton.hidden = true;
   unpairButton.hidden = true;
 });
 
 function readBinding() {
-  const suppliedKey = new URLSearchParams(location.hash.slice(1)).get('pair');
+  const params = new URLSearchParams(location.hash.slice(1));
+  const invite=params.get('invite');
+  const suppliedKey = params.get('pair');
   if (suppliedKey !== null) history.replaceState(null, '', location.pathname + location.search);
   try {
+    if (suppliedKey && /^[a-zA-Z0-9_-]{43}$/.test(invite||'')) sessionStorage.setItem('radar-pending-invite',invite);
     if (suppliedKey && /^[a-zA-Z0-9_-]{43}$/.test(suppliedKey) && suppliedKey !== pairKey) {
       attempt?.abort();
       attempt = null;

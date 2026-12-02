@@ -2278,6 +2278,7 @@ function render(){
   if(order==='discovered')return b.first_discovered_at.localeCompare(a.first_discovered_at);
   return(rank[a.matching.direction.label]??0)-(rank[b.matching.direction.label]??0)||Number(b.is_new)-Number(a.is_new)||a.title.localeCompare(b.title,'zh');
  });
+ if (typeof renderOwnerPicks === 'function') renderOwnerPicks(rows,assessment);
  $('count').tabIndex=-1;
  const focusLabel=decisionFocus.has(focus)?$('focus').selectedOptions[0]?.textContent:'';
  $('count').replaceChildren(el('strong','',rows.length+' 条'),document.createTextNode(' · '+(focusLabel||careerDirections[direction]||(pool==='all'?'金融四池':DATA.pools[pool]))));
