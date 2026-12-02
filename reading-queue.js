@@ -307,14 +307,19 @@ window.ReadingQueue = (() => {
   return (Number.isFinite(discovered)&&chinaDate(discovered)===chinaDate(Date.now()))||
     (deadline>=0&&deadline<=7*86400000)||(Number.isFinite(changed)&&chinaDate(changed)===chinaDate(Date.now()));
  }
+ const auditStatuses={complete:'正文和原图已齐',body_pending:'待取正文',images_pending:'待补原图',
+  ocr_pending:'待识别图片',access_pending:'访问受阻',review_pending:'待复核',removed:'原文已撤'};
  function readingTally(reading){
   if(!reading)return '';
-  const statuses=[['body_pending','待取正文'],['images_pending','待补原图'],['ocr_pending','待识别图片'],
-   ['access_pending','访问受阻'],['review_pending','待复核'],['removed','原文已撤']];
-  return [`正文和原图已齐 ${reading.complete}/${reading.total}`,
-   ...statuses.filter(([key])=>reading[key]>0).map(([key,label])=>`${label} ${reading[key]}`)].join(' · ');
+   return [`${auditStatuses.complete} ${reading.complete}/${reading.total}`,
+    ...Object.entries(auditStatuses).filter(([key])=>key!=='complete'&&reading[key]>0).map(([key,label])=>`${label} ${reading[key]}`)].join(' · ');
  }
- function subscriptionAudit(audit,open){
+  function auditButton(label,onSource,scope){
+   const button=el('button','rq-audit-button',label);button.type='button';
+   if(scope?.name)button.setAttribute('aria-label',scope.name+' · '+label);
+   button.onclick=()=>onSource(scope);return button;
+  }
+  function subscriptionAudit(audit,open,onSource){
   const detail=el('details','rq-subscription-audit');
   detail.open=Boolean(open);
   const connected=audit.accounts.filter(a=>a.listing_state==='latest').length;
@@ -336,13 +341,14 @@ window.ReadingQueue = (() => {
    if(a.reading?.total)row.append(el('span','',readingTally(a.reading)));
    if(a.group_shared_articles>0)row.append(el('span','',`群内转发 ${a.group_shared_articles} 篇 · ${a.group_shared_complete} 篇已读全`));
    if(a.observed_unindexed)row.append(el('span','rq-intake-warning',`待找原文链接 ${a.observed_unindexed} 篇`));
-   row.append(el('span','',latest));
+    row.append(el('span','',latest));
+    if(a.reading?.total)row.append(auditButton('查看文章',onSource,{kind:'account',name:a.name}));
    list.append(row);
   }
   detail.append(list);
   return detail;
  }
- function groupAudit(g,open){
+  function groupAudit(g,open,onSource){
   const since=g.from.slice(5,10).replace('-','月');
   const observed=`${since}日起 · ${g.groups} 个群本机 ${g.local_messages} 条消息`;
   if(!Number.isInteger(g.articles_total)){
@@ -353,6 +359,7 @@ window.ReadingQueue = (() => {
   detail.append(el('summary','',`${observed} · 群内文章 ${g.articles_complete}/${g.articles_total} 篇已读全`));
   if(g.reading)detail.append(el('p','',readingTally(g.reading)));
   detail.append(el('p','',`群图片 ${g.image_complete}/${g.image_total} 张原图已识别 · 仅缩略图 ${g.image_thumbnail_only} 张`));
+   if(g.articles_total)detail.append(auditButton('查看群内文章',onSource,{kind:'group'}));
   if(g.sync_gaps)detail.append(el('p','rq-intake-warning',`${g.sync_gaps} 个群有新会话待同步。`));
   if(g.details?.length){
    const list=el('ul','rq-source-rows');
@@ -364,13 +371,14 @@ window.ReadingQueue = (() => {
     if(group.image_total)row.append(el('span','',`群图片 ${group.image_complete}/${group.image_total} 张已识别`));
     if(group.image_thumbnail_only)row.append(el('span','',`仅缩略图 ${group.image_thumbnail_only} 张`));
     if(group.local_sync_gap)row.append(el('span','rq-intake-warning','有新会话待同步'));
+     if(group.reading.total)row.append(auditButton('查看文章',onSource,{kind:'group',name:group.name}));
     list.append(row);
    }
    detail.append(list);
   }
   return detail;
  }
- function intakeStatus(queue,previous){
+  function intakeStatus(queue,previous,onSource){
   if(!queue?.intake)return null;
   const q=queue,i=q.intake,w=q.independent;
   const line=el('div','rq-intake');line.setAttribute('aria-label','微信来源与正文状态');
@@ -382,13 +390,14 @@ window.ReadingQueue = (() => {
    const unindexed=reconciled.observed_unindexed?` · 另有 ${reconciled.observed_unindexed} 篇待找原文链接`:'';
    const tally=el('div','rq-reconciliation');
    tally.append(el('strong','',`${since}日起对账`),el('span','',readingTally(reconciled)+unindexed));
+    if(reconciled.total)tally.append(auditButton('查看对账文章',onSource));
    line.append(tally);
   }
-  if(i.group_audit)line.append(groupAudit(i.group_audit,previous.querySelector('.rq-group-audit')?.open));
+   if(i.group_audit)line.append(groupAudit(i.group_audit,previous.querySelector('.rq-group-audit')?.open,onSource));
   if(i.subscription_feed_at)line.append(el('span','','微信订阅列表最近更新 '+time(i.subscription_feed_at)));
   if(i.feed_gap)line.append(el('span','rq-intake-warning','微信订阅列表有更新，已跟踪公众号本机入库落后。'));
   if(i.recovered_articles)line.append(el('span','',`从微信补回原文链接 ${i.recovered_articles} 篇 · 最新 ${time(i.recovered_at)}`));
-  if(i.subscription_audit)line.append(subscriptionAudit(i.subscription_audit,previous.querySelector('.rq-subscription-audit')?.open));
+   if(i.subscription_audit)line.append(subscriptionAudit(i.subscription_audit,previous.querySelector('.rq-subscription-audit')?.open,onSource));
   if(Date.parse(q.cooldown_until)>Date.now())line.append(el('span','rq-intake-warning','微信正文等待访问验证 · 下次检查 '+time(q.cooldown_until)));
   if(w?.connection==='login_required'||q.local_login){
    line.append(el('span','rq-intake-warning','微信读书补读待登录'));
@@ -422,7 +431,7 @@ window.ReadingQueue = (() => {
   const active=document.activeElement?.dataset.decision;
    const heading=el('div','rq-decision-heading');
    heading.append(el('strong','','日常速览'),el('span','','岗位与补读 · 近七天'));
-    const intake=intakeStatus(queue,root);
+     const intake=intakeStatus(queue,root,scope=>onAction('reconciled','reconciled',scope));
    root.replaceChildren(heading);
     if(intake)root.append(intake);
   for(const [key,label,count,hint] of entries){
@@ -434,18 +443,26 @@ window.ReadingQueue = (() => {
   }
  }
  const states=new WeakMap();
- function show(root,stage){
+  function show(root,stage,origin){
   const s=states.get(root);if(!s)return;
-  Object.assign(s,{period:['priority','pending'].includes(stage)?'week':'all',stage,topic:'',kind:'',account:'',query:'',page:0});s.input.value='';render(s);save(s);
-  s.stageSelect.focus({preventScroll:true});root.scrollIntoView({block:'start'});
+   Object.assign(s,{period:['priority','pending'].includes(stage)?'week':'all',stage,origin,auditStatus:'',topic:'',kind:'',account:'',query:'',page:0});s.input.value='';render(s);save(s);
+   if(stage==='reconciled'){
+    s.result.focus({preventScroll:true});s.auditControls.scrollIntoView({block:'start'});
+   }else{
+    s.stageSelect.focus({preventScroll:true});root.scrollIntoView({block:'start'});
+   }
  }
- function setFilter(s,key,value){s[key]=value;s.page=0;render(s);save(s);}
+  function setFilter(s,key,value){
+   s[key]=value;s.page=0;
+   if(key==='stage'){s.origin=undefined;s.auditStatus='';}
+   render(s);save(s);
+  }
  function save(s){const u=new URL(location.href);for(const k of ['period','stage','topic','kind','account','query']){const v=s[k];if(v&&v!==({period:'week',stage:'priority'})[k])u.searchParams.set('rq_'+k,v);else u.searchParams.delete('rq_'+k);}history.replaceState(null,'',u);}
  function mount(root,queue,images=[]){
   if(!root)return;
   if(!queue){root.replaceChildren(el('p','rq-alert','未读清单暂不可用，不能据此认定全部读完。'));return;}
   let s=states.get(root);
-  if(!s){const p=new URLSearchParams(location.search);s={period:['week','all','retained'].includes(p.get('rq_period'))?p.get('rq_period'):'week',stage:p.get('rq_stage')||'priority',topic:p.get('rq_topic')||'',kind:p.get('rq_kind')||'',account:p.get('rq_account')||'',query:p.get('rq_query')||'',page:0,opened:new Set()};states.set(root,s);}
+   if(!s){const p=new URLSearchParams(location.search);s={period:['week','all','retained'].includes(p.get('rq_period'))?p.get('rq_period'):'week',stage:p.get('rq_stage')||'priority',topic:p.get('rq_topic')||'',kind:p.get('rq_kind')||'',account:p.get('rq_account')||'',query:p.get('rq_query')||'',auditStatus:'',page:0,opened:new Set()};states.set(root,s);}
   s.queue=queue;s.images=images;
   if(!s.ui){
    root.classList.add('reading-queue');
@@ -460,16 +477,24 @@ window.ReadingQueue = (() => {
    select('period','时间范围',[['week','近七天'],['all','全部保留记录'],['retained','七天以前']]);
    select('topic','线索方向',[['','全部方向'],...Object.entries(directions)]);
    select('kind','文章类型',[['','全部类型'],...Object.entries(kinds)]);
-   select('stage','处理状态',[['priority','优先补读'],['catalog','全部推送'],['class_pending','分类待证据'],['class_review','分类需复核'],['recovered','补回的推送'],['sample','待抽查原文'],['direction','已归类 · 原文待补'],['filtered','已筛除'],['pending','全部待补读'],['body','正文待补'],['official','官方 JD 已核实'],['card_evidence','卡片有职责或条件'],['formal_review','正式招聘线索'],['blocked','实际读取受阻'],['partial','已有正文片段'],...Object.entries(stages),['group_images','群图片缺口'],['sources','来源同步缺口']]);
+    select('stage','处理状态',[['priority','优先补读'],['catalog','全部推送'],['reconciled','11月18日起对账文章'],['class_pending','分类待证据'],['class_review','分类需复核'],['recovered','补回的推送'],['sample','待抽查原文'],['direction','已归类 · 原文待补'],['filtered','已筛除'],['pending','全部待补读'],['body','正文待补'],['official','官方 JD 已核实'],['card_evidence','卡片有职责或条件'],['formal_review','正式招聘线索'],['blocked','实际读取受阻'],['partial','已有正文片段'],...Object.entries(stages),['group_images','群图片缺口'],['sources','来源同步缺口']]);
    select('account','公众号',[['','全部公众号']]);
    const box=el('label','rq-search','搜索标题或已读片段');s.input=el('input');s.input.type='search';s.input.placeholder='产品、投研、实习汇总…';s.input.value=s.query;s.input.oninput=()=>setFilter(s,'query',s.input.value);box.append(s.input);s.controls.append(box);
-   const reset=el('button','','重置');reset.onclick=()=>{Object.assign(s,{period:'week',stage:'priority',topic:'',kind:'',account:'',query:'',page:0});s.input.value='';render(s);save(s);};s.controls.append(reset);
-   s.result=el('p','rq-result');s.result.setAttribute('role','status');s.result.setAttribute('aria-live','polite');s.list=el('div','rq-list');
+    const reset=el('button','','重置');reset.onclick=()=>show(root,'priority');s.controls.append(reset);
+    s.auditControls=el('div','rq-audit-controls');s.auditOrigin=el('strong');
+    const auditLabel=el('label','','对账结果');s.auditSelect=el('select');auditLabel.append(s.auditSelect);
+    for(const [value,label] of [['','全部结果'],...Object.entries(auditStatuses)]){
+     const option=el('option','',label);option.value=value;s.auditSelect.append(option);
+    }
+    s.auditSelect.onchange=()=>setFilter(s,'auditStatus',s.auditSelect.value);
+    s.auditClear=auditButton('查看全部来源',()=>show(root,'reconciled'));
+    s.auditControls.append(s.auditOrigin,auditLabel,s.auditClear);
+    s.result=el('p','rq-result');s.result.tabIndex=-1;s.result.setAttribute('role','status');s.result.setAttribute('aria-live','polite');s.list=el('div','rq-list');
    const pages=el('div','rq-pages');s.prev=el('button','','上一页');s.next=el('button','','下一页');s.pageLabel=el('span');s.prev.onclick=()=>{s.page--;render(s);};s.next.onclick=()=>{s.page++;render(s);};pages.append(s.prev,s.pageLabel,s.next);s.pages=pages;
    s.intake=el('div');
-   root.replaceChildren(head,s.intake,s.catalog,s.digest,overview,s.controls,s.result,s.list,pages);s.ui=true;
+    root.replaceChildren(head,s.intake,s.catalog,s.digest,overview,s.controls,s.auditControls,s.result,s.list,pages);s.ui=true;
   }
-  const intake=intakeStatus(queue,s.intake);
+   const intake=intakeStatus(queue,s.intake,scope=>show(root,'reconciled',scope));
   s.intake.replaceChildren(...(intake?[intake]:[]));
   const accounts=[...new Set([...(queue.items||[]),...(queue.retained_items||[]),...(queue.retained_completed||[])].map(a=>a.account).filter(Boolean))].sort();
   s.accountSelect.replaceChildren();for(const a of ['',...accounts]){const o=el('option','',a||'全部公众号');o.value=a;s.accountSelect.append(o);}
@@ -551,6 +576,10 @@ window.ReadingQueue = (() => {
   for(const [key,count,label,hint] of summary){const group=key==='priority'||key==='sample'?s.digest:s.screening;const b=el('button','rq-digest-button');b.type='button';b.dataset.stage=key;b.setAttribute('aria-pressed',String(s.stage===key));b.append(el('strong','',count),el('span','',label),el('small','',hint));b.onclick=()=>{setFilter(s,'stage',key);group.querySelector('[aria-pressed=true]').focus({preventScroll:true});};group.append(b);}
   for(const k of ['period','stage','topic','kind','account'])s[k+'Select'].value=s[k];
   const special=['group_images','sources'].includes(s.stage);
+   const recon=s.stage==='reconciled';
+   s.auditControls.hidden=!recon;s.auditClear.hidden=!s.origin;
+   s.auditOrigin.textContent=s.origin?.name||(s.origin?.kind==='group'?'招聘群内文章':'全部对账文章');
+   s.auditSelect.value=s.auditStatus;
   for(const k of ['period','topic','kind','account'])s[k+'Select'].disabled=special;
   s.input.disabled=special;
   s.list.replaceChildren();s.pages.hidden=special;
@@ -560,6 +589,8 @@ window.ReadingQueue = (() => {
   const stageMatches=a=>{
    switch(s.stage){
     case 'catalog':return true;
+     case 'reconciled':return (!s.auditStatus||a.audit_stage===s.auditStatus)&&a.audit_sources?.some(source=>
+      !s.origin||source.kind===s.origin.kind&&(!s.origin.name||source.name===s.origin.name));
     case 'class_pending':return a.classification?.state==='pending';
     case 'class_review':return a.classification?.state==='review';
     case 'priority':return priority(a);
@@ -587,11 +618,11 @@ window.ReadingQueue = (() => {
   const all=(cardView?evidence:candidates.filter(stageMatches))
    .filter(a=>matchesTopic(a)&&(!s.kind||a.classification?.kind===s.kind)&&(!s.account||a.account===s.account)&&(!needle||
      [a.title,a.account,a.excerpt,...(a.classification?.labels||[])].join(' ').toLocaleLowerCase().includes(needle)))
-    .sort((a,b)=>s.stage==='catalog'?String(b.published_at||b.seen_at||'').localeCompare(a.published_at||a.seen_at||''):
+     .sort((a,b)=>recon||s.stage==='catalog'?String(b.published_at||b.seen_at||'').localeCompare(a.published_at||a.seen_at||''):
       (cardView?Number(Boolean(b.card_evidence.job_id))-Number(Boolean(a.card_evidence.job_id)):previewRank(b)-previewRank(a))||Number(a.read_priority==='sample')-Number(b.read_priority==='sample')||String(b.seen_at||'').localeCompare(a.seen_at||''));
-  const groups=groupPreviews(all),folded=all.length-groups.length;
+   const groups=recon?all.map(first=>({first,others:[]})):groupPreviews(all),folded=all.length-groups.length;
   const size=12,total=Math.max(1,Math.ceil(groups.length/size));s.page=Math.min(Math.max(0,s.page),total-1);
-   const notes={catalog:'含已读与待补',class_pending:'等待自动补齐可判定的材料',class_review:'当前材料指向不同岗位方向',
+    const notes={catalog:'含已读与待补',reconciled:'按文章时间倒序',class_pending:'等待自动补齐可判定的材料',class_review:'当前材料指向不同岗位方向',
     priority:'待补正文、文章图片或复核内嵌内容',pending:'待补正文、文章图片或复核内嵌内容',body:'后台等待补齐的正文',media_review:'已取得正文和原图',direction:'按标题或简介归类的岗位线索',sample:'等待原文确定招聘方向',filtered:'已退出自动取文，保留原卡片和原因',deferred:'已退出自动取文，保留原卡片和原因',card_evidence:'查看已收到的职责或条件，原文仍待补',formal_review:'按标题或简介识别，实际读全单列',location_skipped:'按地点跳过，未计为读全'};
   s.result.textContent=`${all.length} 篇符合筛选 · ${period} · ${notes[s.stage]||'优先显示已有内容'}${folded?` · 已折叠 ${folded} 篇相同预览`:''}`;
   if(!all.length)s.list.append(el('p','rq-empty','没有符合筛选的内容。重置筛选可查看其他未读任务。'));
@@ -605,7 +636,8 @@ window.ReadingQueue = (() => {
  function article(a,s){
   const row=el('article','rq-item');row.dataset.article=a.id;
    const action=readingAction(a);
-  const top=el('div','rq-item-top');top.append(el('span','rq-badge',action.label),el('span','rq-muted',a.account+' · '+time(a.seen_at)));row.append(top);
+   const auditLabel=s.stage==='reconciled'?auditStatuses[a.audit_stage]:'';
+   const top=el('div','rq-item-top');top.append(el('span','rq-badge',auditLabel||action.label),el('span','rq-muted',a.account+' · '+time(s.stage==='reconciled'?(a.published_at||a.seen_at):a.seen_at)));row.append(top);
   const h=el('h3');h.append(originalLink(a,a.title||'标题尚未取得'));row.append(h);
   if(a.official_matches?.length)row.append(el('p','rq-official','官方原帖已核实 · 微信转载仍未读全'));
   row.append(el('p','rq-next-action',action.next_action));

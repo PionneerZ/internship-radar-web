@@ -1933,9 +1933,9 @@ function render(){
  const assessment=financeAssessments();
  const q=$('query').value.trim().toLowerCase(),focus=$('focus').value,period=$('period').value;
  ReadingQueue.mountClues($('jobs'),PRODUCT?.reading_queue,'finance',DATA.jobs,PRODUCT);
- ReadingQueue.decisions($('decision-entry'),PRODUCT?.reading_queue,DATA.jobs.filter(j=>!feedback[j.id]?.ignored),PRODUCT?.image_issues,(key,stage)=>{
-  if(key==='pending'||key==='gaps'){
-   setView('unread');ReadingQueue.show($('reading-panel'),stage);return
+ ReadingQueue.decisions($('decision-entry'),PRODUCT?.reading_queue,DATA.jobs.filter(j=>!feedback[j.id]?.ignored),PRODUCT?.image_issues,(key,stage,scope)=>{
+  if(key==='pending'||key==='gaps'||key==='reconciled'){
+   setView('unread');ReadingQueue.show($('reading-panel'),stage,scope);return
   }
   pool='all';
    for(const id of fields)$(id).value=({period:'week',sort:defaultSort(),focus:key}[id]||'');
