@@ -1069,6 +1069,8 @@ function resumeWorkPair(j,sample,{jd,lead},matchesArtifact,scope,requiredActions
  const gaps=[
   !sameScope&&'需补这一业务场景的工作证据',
   responsibilityGap&&'需说明本人独立承担的部分',
+  sample.kind==='issuer'&&/研究|信用分析|偿债分析/.test(jd)&&!/尽调|尽职调查|核验|核查/.test(jd)&&
+    '已有底稿核验，需补发行人研究与偿债判断',
   ...operations.map(label=>'需补'+label+'的实际交付'),
  ].filter(Boolean);
  const handoff=jd.split(unrelatedHandoff,1)[0];
@@ -1957,9 +1959,16 @@ function renderStrategy(cv){
  const preferences=[
    facts?.expected&&'硕士预计 '+facts.expected+' 毕业',
    profile.internship_cities?.length&&'实习 '+profile.internship_cities.join(' / '),
-   profile.backup_employers?.length&&profile.backup_employers.join('、')+' 作备选',
+   profile.long_term_city&&'长期 '+profile.long_term_city,
+   profile.career_preferences?.backup_employers?.length&&profile.career_preferences.backup_employers.join('、')+' 作备选',
  ].filter(Boolean);
  slot.append(el('p','',preferences.join(' · ')));
+ const actions=el('div','strategy-links');
+ for(const [href,title] of [['/career/library','查陈思炜资料与规则'],['/career/report','个人策略报告 PDF']]){
+   const link=el('a','',title);link.href=href;link.target='_blank';link.rel='noopener';
+   actions.append(link);
+ }
+ slot.append(actions);
  if(path)slot.append(strategyAdvice(path,cv));
  else{
    const prepared=strategyPaths.filter(p=>['company','allocation','debt'].includes(p.id)&&
@@ -2409,4 +2418,13 @@ async function checkBackground(){
  }catch{window.RadarPublication?.markUnavailable?.()}finally{checkingBackground=false}
 }
 if(financePage){setInterval(checkBackground,60000);document.addEventListener('visibilitychange',checkBackground);}
-if(typeof module!=='undefined'&&module.exports) module.exports={financeRecommendationAudit};
+function strategySnapshot(data,now=Date.now()){
+ const rows=data.jobs.map(j=>financeAssessment(j,data,now)).sort(compareFinance);
+ return rows.filter(a=>a.resume).map(a=>({
+  id:a.j.id,company:a.company,team:a.j.team,title:a.j.title,cities:a.j.cities,route:strategyPath(a.j)?.id,
+  state:a.resume.state,application:a.resume.application,open:a.opening.open,backup:a.career.backup,
+  cohort:a.j.matching.eligibility.conditions.find(c=>c.name==='毕业届别')?.state,
+  pair:a.resume.pairs[0],checks:a.resume.verifications,missing:a.resume.missingDuties,
+ }));
+}
+if(typeof module!=='undefined'&&module.exports) module.exports={financeRecommendationAudit,strategySnapshot};

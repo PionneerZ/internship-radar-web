@@ -95,6 +95,7 @@
 #resume-control select{max-width:100%;min-height:38px}
 #strategy-plan{flex-basis:100%;line-height:1.65;font-size:14px}
 #strategy-plan p,.strategy-advice p{margin:5px 0}
+.strategy-links{display:flex;gap:6px 18px;flex-wrap:wrap}
 .strategy-advice dl{display:grid;grid-template-columns:9em minmax(0,1fr);gap:8px 12px;line-height:1.65;font-size:14px}
 .strategy-advice dt{font-weight:650}
 .strategy-advice dd{margin:0}
