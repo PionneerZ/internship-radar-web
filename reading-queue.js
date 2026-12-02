@@ -53,7 +53,7 @@ window.ReadingQueue = (() => {
    return links;
  }
  function jobEvidence(job,{duties,requirements,attendance,duration,start,opening}={}){
-   const block=el('dl','job-core job-evidence');
+    const block=el('dl','job-evidence');
    const add=(label,value)=>{
     const field=el('dd');
     field.append(value);

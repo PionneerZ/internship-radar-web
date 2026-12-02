@@ -77,9 +77,9 @@
 .rq-official{margin:0;color:var(--accent);font-size:13px;font-weight:650}
 @media(max-width:1050px){.rq-decisions{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.rq-decisions{grid-template-columns:repeat(2,minmax(0,1fr))}.rq-decision{padding:7px 9px}.rq-decision small{font-size:11px}}
-.job-core{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 12px;margin:12px 0 10px;font-size:14px;line-height:1.55}
-.job-core dt{color:var(--muted);white-space:nowrap}
-.job-core dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.job-core,.job-evidence{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 12px;margin:12px 0 10px;font-size:14px;line-height:1.55}
+:is(.job-core,.job-evidence) dt{color:var(--muted);white-space:nowrap}
+:is(.job-core,.job-evidence) dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .job-core .company,.job-core .place{font-size:inherit;font-weight:600}
 .job-fact-note{display:block;font-weight:400;color:var(--muted)}
 .job-evidence{border-top:1px solid var(--line);padding-top:10px;row-gap:8px}
