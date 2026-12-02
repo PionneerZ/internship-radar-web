@@ -99,7 +99,7 @@ async function connect() {
     if (pairKey && attempt === controller) {
       statusText.textContent = error.name === 'OperationError'
         ? '此设备的绑定已失效，请在电脑的「手机实时版」重新扫码。'
-        : '个人页暂时连不上，正在自动重连。也可返回实习雷达查看最近更新。';
+        : '个人设备暂时连不上工作台，正在自动重连。请确认电脑已开机联网。';
       if (error.name !== 'OperationError') {
         const delay = [3000, 12000, 60000][Math.min(failures++, 2)];
         retryTimer = setTimeout(() => {
