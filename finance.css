@@ -173,7 +173,7 @@
 .job-source-history .job-source-item p{margin:2px 0 0}
 
 #jobs:not(.owner-plan) .owner-only,
-.owner-plan :is(#personal-picks,#pools,#inbox,.role-clues,.skip-results){display:none!important}
+.owner-plan :is(#personal-picks,#pools,#inbox,#role-clues,.skip-results){display:none!important}
 .owner-plan .page-heading{align-items:center;justify-content:space-between;gap:10px;margin:14px 0 10px}
 .owner-plan .resume-panel{margin-bottom:12px}
 .owner-plan #resume-description{color:var(--text)}
