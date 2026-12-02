@@ -4,7 +4,7 @@ window.ReadingQueue = (() => {
  const el=(tag,cls,value)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value!=null)n.textContent=value;return n;};
  const time=v=>v&&Number.isFinite(Date.parse(v))?new Date(v).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}):'暂无记录';
  const workplaceField=/^(?:[【\[]\s*)?(?:实习(?:地点|地址|城市)|工作(?:地点|地址|城市)|办公(?:地点|地址)|具体地址|地点|坐标|base(?:\s*地点?)?|location)\s*(?:[】\]]\s*[:：]?\s*(.*)|[:：]\s*(.*))?$/i;
- const unavailableFact=/^(?:未知|未注明|未披露|待确认|待核|待定|机构未知|机构待核|团队待核|地点未注明|[-—])$/;
+ const unavailableFact=/^(?:未知|未注明|未披露|待确认|待核|待定|机构未知|机构待核|待核对公司|公司待识别|团队待核|地点未注明|[-—])$/;
  const usable=value=>typeof value==='string'&&value.trim()&&!unavailableFact.test(value.trim())?value.trim():'';
  function jobWorkplace(job){
    const cities=[...new Set((job.cities?.length?job.cities:(job.city||'').split(/\s*\/\s*/)).map(usable).filter(Boolean))];
