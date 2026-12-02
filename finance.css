@@ -93,6 +93,19 @@
 #resume-control:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
 #resume-control label{font-size:13px;font-weight:650}
 #resume-control select{max-width:100%;min-height:38px}
+#strategy-plan{flex-basis:100%;line-height:1.65;font-size:14px}
+#strategy-plan p,.strategy-advice p{margin:5px 0}
+.strategy-advice dl{display:grid;grid-template-columns:9em minmax(0,1fr);gap:8px 12px;line-height:1.65;font-size:14px}
+.strategy-advice dt{font-weight:650}
+.strategy-advice dd{margin:0}
+.strategy-detail>summary,.strategy-advice summary{cursor:pointer;color:var(--accent);padding:6px 0}
+@media(max-width:600px){
+ #resume-control:not([hidden]){display:grid;grid-template-columns:auto minmax(0,1fr)}
+ #resume-control select{width:100%;min-height:44px;font-size:16px}
+ #strategy-plan,#resume-control>a{grid-column:1/-1}
+ .strategy-advice dl{grid-template-columns:1fr;gap:3px}
+ .strategy-advice dd{margin-bottom:8px}
+}
 #resume-control a,.resume-card-status,.resume-detail-body{font-size:13px}
 .resume-card-status{margin:8px 0;color:var(--muted)}
 [data-resume-state="direct"] .resume-card-status{color:var(--accent)}
