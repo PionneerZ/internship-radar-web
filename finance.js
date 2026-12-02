@@ -1361,14 +1361,15 @@ function personalDecision(a,profile,entry,requirements){
  if(backup)return output('backup',career.backup?'按你的机构偏好列为备选。比较本组产出、带教与正式岗条件。':a.choice.note);
  if(sources.length)return output('source','先补 '+sources.join('、')+'。');
  if(resume.application==='ready')return output('ready','可准备投递。附上能说明本人分工的'+pair.experience+'样本。');
- const gap=resume.missingDuties[0]?.unmet.join('、')||pair?.gaps[0];
+  const missingTask=resume.missingDuties[0]?.unmet.join('、');
+  const gap=missingTask?'简历需补充「'+missingTask+'」的实例。':pair?.gaps[0];
  if(pair&&(resume.state==='direct'||career.decisionWork&&(target||matchesRoute))){
   const checks=[!opening.open&&'是否仍在招',
    ...resume.verifications.filter(x=>!x.includes('仍在招聘')).map(x=>x.split(' · ')[0].replace(/待核$/,''))].filter(Boolean);
   const todo=checks.length?'先核 '+[...new Set(checks)].slice(0,3).join('、')+'。':'';
-   return output('verify',todo+(gap?'简历需补充「'+gap.replace(/^需补/,'')+'」的实例。':todo?'':'核对本组会交给实习生的具体任务。'));
+   return output('verify',todo+(gap|| (todo?'':'核对本组会交给实习生的具体任务。')));
  }
- return output('build',gap?'补作品 · '+gap:('准备 '+(path?.work||resume.summary)));
+  return output('build',gap||path?.work||resume.summary);
 }
 
 function personalDifference(a,b){
@@ -2489,21 +2490,31 @@ function setupData(initial=false){
   if(j)showDetail(j);
  }
 }
-let reconnectTimer,reconnectAttempts=0,loadVersion=0,productLoading=false;
+let reconnectTimer,reconnectAttempts=0,loadVersion=0,productLoading=false,readingRetry;
 async function load(initial=false){
  clearTimeout(reconnectTimer);
+ clearTimeout(readingRetry);
  const version=++loadVersion;
  let financeRendered=false;
- productLoading=true;
- fetch('./data/data.json').then(r=>r.ok?r.json():null).catch(()=>null).then(product=>{
-  if(version!==loadVersion)return;
-  productLoading=false;
-  if(product)PRODUCT=product;
-  if(financeRendered){
-   renderWechatCoverage();
-   render();
+ async function readQueue(attempt=0){
+  productLoading=true;
+  try{
+   const response=await fetch('./data/data.json',{signal:AbortSignal.timeout?.(70000)});
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   const product=await response.json();
+   if(version!==loadVersion)return;
+   PRODUCT=product;
+   productLoading=false;
+   if(financeRendered){renderWechatCoverage();render()}
+  }catch(error){
+   if(version!==loadVersion)return;
+   productLoading=false;
+   const auth=/^HTTP 40[13]$/.test(error.message);
+   $('unread-count').textContent=auth?'请重新登录':'重连中';
+   if(!auth)readingRetry=setTimeout(()=>readQueue(attempt+1),Math.min(60000,5000*2**Math.min(attempt,4)));
   }
- });
+ }
+ readQueue();
  let retryable=true;
  try{
   const r=await fetch('./data/finance.json',{cache:'no-store',signal:AbortSignal.timeout?.(85000)});
