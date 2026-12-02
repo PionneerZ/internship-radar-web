@@ -113,3 +113,7 @@
 .product-fit summary{cursor:pointer;font-weight:600}
 .product-fit p,.product-fit blockquote{margin:6px 0;font-size:13px;overflow-wrap:anywhere}
 .product-fit blockquote{border-inline-start:2px solid var(--line);padding-inline-start:10px}
+
+.rq-published-jobs { margin-block: .5rem; overflow-wrap: anywhere; }
+.rq-published-jobs > a { display: block; padding-block: .3rem; }
+.rq-published-jobs > summary { cursor: pointer; font-weight: 600; }
