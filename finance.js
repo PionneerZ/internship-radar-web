@@ -1969,6 +1969,14 @@ function renderStrategy(cv){
    actions.append(link);
  }
  slot.append(actions);
+ for(const plan of cv.planning||[]){
+   const next=el('p','');
+   next.append(el('strong','',plan.name+' · '),document.createTextNode(plan.task+' '));
+   const ref=el('a','','陈思炜课程时间线');
+   ref.href='/career/library#calendar';ref.target='_blank';ref.rel='noopener';
+   next.append(ref);
+   slot.append(next);
+ }
  if(path)slot.append(strategyAdvice(path,cv));
  else{
    const prepared=strategyPaths.filter(p=>['company','allocation','debt'].includes(p.id)&&
