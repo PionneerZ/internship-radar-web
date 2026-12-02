@@ -407,6 +407,10 @@ window.ReadingQueue = (() => {
    const unindexed=reconciled.observed_unindexed?` · 另有 ${reconciled.observed_unindexed} 篇待找原文链接`:'';
    const tally=el('div','rq-reconciliation');
    tally.append(el('strong','',`${since}日起对账`),el('span','',readingTally(reconciled)+unindexed));
+    const sub=i.subscription_audit, mine=sub?.reading;
+    if(mine&&mine.body_pending<=reconciled.body_pending){
+     tally.append(el('span','', '待补正文中，关注号 '+mine.body_pending+' 篇，群独有 '+(reconciled.body_pending-mine.body_pending)+' 篇。关注号已确认漏收并找回链接 '+sub.recovered_articles+' 篇。'));
+    }
     if(reconciled.total)tally.append(auditButton('查看对账文章',onSource));
    line.append(tally);
   }
