@@ -2041,13 +2041,56 @@ function strategyAdvice(path,cv){
  return body;
 }
 
-function renderStrategy(cv){
+function renderPractice(slot,practice,expanded){
+ const box=el('details','personal-policy personal-practice');
+ box.open=expanded;
+ const {path,job,sample,task,gaps}=practice;
+ box.append(el('summary','',job?'先准备 · '+task.title+(task.count?' · '+task.count+' 份 JD':''):'本路线的岗位与作品'));
+ const body=el('div','strategy-advice'),list=el('dl','');
+ const row=(label,value)=>{
+   if(!value)return;
+   list.append(el('dt','',label),el('dd','',value));
+ };
+ if(job){
+   const button=el('button','',job.company+' · '+job.cities.join(' / ')+' · 查看岗位');
+   button.type='button';
+   button.onclick=()=>showDetail(DATA.jobs.find(j=>j.id===job.id));
+   body.append(button);
+   row('目标岗位',[job.team,job.title,job.action].filter(Boolean).join(' · '));
+   row('优先原因',practice.reason);
+   row('招聘原句',task.jd);
+   row('简历起点',sample?'第 '+sample.page+' 页 · '+sample.experience+' · '+sample.quote:'当前简历缺少对应作品');
+   row('投递前核对',practice.checks);
+ }else row('岗位情况',practice.reason);
+ row('练习与交付',task.work);
+ row('完成标准',task.check);
+ row('问团队',path?.ask);
+ row('改选条件',path?.flip);
+ if(gaps.length)row('共性缺口',gaps.map(g=>g.label+' '+g.count+' 份').join('、')+'。'+practice.scope);
+ body.append(list);
+ const refs=el('div','strategy-links');
+ for(const id of practice.rules){
+   const rule=comparisonMethod.rules.find(r=>r.id===id);
+   if(!rule)continue;
+   const link=el('a','',rule.title);
+   link.href='/career/library#rule='+encodeURIComponent(id);link.target='_blank';link.rel='noopener';
+   refs.append(link);
+ }
+ body.append(refs);box.append(body);slot.append(box);
+}
+
+function renderStrategy(cv,assessment){
  const slot=$('strategy-plan');
  const path=strategyPaths.find(path=>path.id===$('strategy').value);
  const profile=DATA.profile;
  const facts=cv?.qualifications;
- const signature=JSON.stringify([view,path?.id,profile]);
+ const practice=view==='resume'?practicePlan(
+   Array.from(assessment.values()).filter(a=>a.personal&&!feedback[a.j.id]?.ignored).sort(comparePersonal).map(strategyRow),
+   profile,path?.id):null;
+ const signature=JSON.stringify([view,path?.id,profile,practice]);
  if(slot.strategySignature===signature)return;
+ const expanded=Boolean(slot.querySelector('.personal-practice[open]'));
+ const showPolicy=Boolean(slot.querySelector('.personal-policy:not(.personal-practice)[open]'));
  slot.strategySignature=signature;
  slot.replaceChildren();
  if(!cv)return;
@@ -2061,6 +2104,7 @@ function renderStrategy(cv){
  const name=strategyPaths.find(p=>p.id===plan.preferred_route)?.label;
  const schedule=[plan.days_per_week&&plan.days_per_week+' 天/周',plan.months&&plan.months+' 个月',plan.available_date&&plan.available_date+' 起'].filter(Boolean);
  const policy=el('details','personal-policy');
+ policy.open=showPolicy;
  policy.append(el('summary','',path?path.label+' · 看作品建议与课程依据':'为什么这样排序'));
  policy.append(el('p','',preferences.join(' · ')),
   el('p','','先查招聘主体、地点、职责、入口和硬条件。在同类行动里，先看已核在招且临近截止的岗位，再看你选的路线、开放与时效、作品匹配、城市、产出与带教。'),
@@ -2077,6 +2121,7 @@ function renderStrategy(cv){
    actions.append(link);
  }
  slot.append(actions);
+ if(practice)renderPractice(slot,practice,expanded);
  const destination=view==='resume'?policy:slot;
  if(view==='resume')slot.append(policy);
  else slot.prepend(el('p','',preferences.join(' · ')));
@@ -2090,9 +2135,7 @@ function renderStrategy(cv){
  }
  if(path)destination.append(strategyAdvice(path,cv));
  else{
-   const prepared=strategyPaths.filter(p=>['company','allocation','debt'].includes(p.id)&&
-     cv.evidence.some(sample=>p.kinds.includes(sample.kind)));
-   if(prepared.length)destination.append(el('p','','先比较 '+prepared.map(p=>p.label).join('、')+'。选一条路线可跨岗位池查看作品建议、面试追问及出处。'));
+   if(practice?.path)destination.append(strategyAdvice(practice.path,cv));
  }
 }
 
@@ -2106,7 +2149,7 @@ function renderResumePanel(assessment,rows){
  const active=$('resume').value;
   $('resume-active').textContent=active?resumeFilterLabels[active]:'';
  if(!cv)return;
- renderStrategy(cv);
+ renderStrategy(cv,assessment);
  const step=view==='resume'?$('step-filter').value:'';
  const results=rows.filter(j=>!step||assessment.get(j.id).personal.key===step).map(j=>assessment.get(j.id).resume);
  if(view==='resume'){
@@ -2666,15 +2709,70 @@ async function checkBackground(){
  }catch{window.RadarPublication?.markUnavailable?.()}finally{checkingBackground=false}
 }
 if(financePage){setInterval(checkBackground,60000);document.addEventListener('visibilitychange',checkBackground);}
-function strategySnapshot(data,now=Date.now()){
- const rows=data.jobs.map(j=>financeAssessment(j,data,now)).filter(a=>a.personal).sort(comparePersonal);
- return rows.map(a=>({
+function strategyRow(a){
+ return {
   id:a.j.id,company:a.company,team:a.j.team,title:a.j.title,cities:a.j.cities,route:strategyPath(a.j)?.id,
   state:a.resume.state,application:a.resume.application,open:a.opening.open,backup:a.career.backup,
   cohort:a.j.matching.eligibility.conditions.find(c=>c.name==='毕业届别')?.state,
   duties:a.resumeDuties,step:['conflict','closed'].includes(a.resume.state)?'':internshipStep(a.j),
    pair:a.resume.pairs[0],checks:a.resume.verifications,missing:a.resume.missingDuties,
-   next:a.personal.next,action:a.personal.label,
- }));
+    next:a.personal.next,action:a.personal.label,decision:a.personal.key,
+    reasons:a.personal.factors.filter(([active])=>active).map(([,label])=>label)
+ };
 }
-if(typeof module!=='undefined'&&module.exports) module.exports={financeRecommendationAudit,strategySnapshot};
+function strategySnapshot(data,now=Date.now()){
+ return data.jobs.map(j=>financeAssessment(j,data,now)).filter(a=>a.personal)
+   .sort(comparePersonal).map(strategyRow);
+}
+
+// Practice specifications belong to the workbench. The courses supply the
+// comparison principles. A suggested exercise is never evidence of experience.
+const practiceTasks={
+ 'financial-model-build':{
+   title:'独立搭建三表预测',
+   work:'选目标组覆盖的一家公司，从年报重建两年历史数据。按量价、成本和营运资金预测下一年，把利润表、资产负债表和现金流量表联起来。',
+   check:'交一份可重算的工作簿和一页判断。资产与负债加权益相等，期末现金一致。改变一个经营假设，解释利润与现金流的差异。'},
+ 'valuation-model-build':{
+   title:'独立搭建估值模型',
+   work:'用同一天的股价和公开财报，列出可比公司的选择理由，搭一份企业价值到股权价值的估值表。',
+   check:'交估值区间与敏感性表。说明净债务、股本和预测口径，展示哪项假设会推翻结论。'},
+ 'portfolio-construction':{
+   title:'构建有约束的组合',
+   work:'用公开数据设定基准、可投范围、集中度上限和调仓成本，比较原方案与替代权重。',
+   check:'交权重表、调仓记录和样本外结果。检验权重加总、约束、回撤、成本，并解释何时放弃新方案。'},
+ 'portfolio-attribution':{
+   title:'复算组合业绩归因',
+   work:'选可取得持仓的组合与同期基准，把超额收益拆成配置、选择和交互项，逐项记录日期与权重。',
+   check:'交归因表和一页调仓复盘。各项贡献加剩余差额应等于超额收益，解释费用、持仓变化和数据缺口。'}
+};
+function practicePlan(rows,profile,selected){
+ const route=selected||profile.owner_preferences?.values?.preferred_route;
+ const chosen=strategyPaths.find(p=>p.id===route);
+ const candidates=rows.filter(j=>['ready','verify','build'].includes(j.decision)&&(!chosen||j.route===route));
+ const job=candidates[0]||null;
+ const path=chosen||strategyPaths.find(p=>p.id===job?.route);
+ const cv=profile.resume_screen;
+ const gaps=resumeOperations.map(({id,kind,label})=>{
+    const ids=candidates.filter(row=>row.missing.some(d=>d.unmet.includes(label))).map(row=>row.id);
+    return {id,kind,label,count:new Set(ids).size};
+ }).filter(g=>g.count).sort((a,b)=>b.count-a.count);
+ // Work for the highest-ranked role first. Frequency resolves ties only
+ // between operations that are actually required by that role.
+ const gap=gaps.find(g=>job?.missing.some(d=>d.unmet.includes(g.label)));
+ const duty=gap?job.missing.find(d=>d.unmet.includes(gap.label)).jd:job?.pair?.jd||job?.duties[0];
+ const start=gap?cv.evidence.find(e=>e.kind===gap.kind):job?.pair;
+ const sample=start||job?.pair||cv.evidence.find(e=>path?.kinds.includes(e.kind));
+ const fallback={
+   title:job?.decision==='ready'?'整理对口作品':path?.label||'核对岗位职责',
+   work:job?.decision==='ready'?'整理已有作品，标明本人完成的部分、结果与反馈。':path?.work||'先补招聘主体、具体组别、主要职责与在招状态。',
+   check:'用可公开的数据复现一项结果，写清本人分工、谁使用、反例与修订。个人练习单列为项目。'
+ };
+ const task={...(practiceTasks[gap?.id]||fallback),jd:duty,count:gap?.count||0};
+ const scope=(chosen?chosen.label:'全部路线')+'共 '+candidates.length+' 份可投、优先核实或补作品的 JD。每个缺口按岗位编号计一次，同一岗位可有多项。';
+ const checks=[job&&!job.open&&'是否仍在招',...(job?.checks||[])].filter(Boolean);
+ return {path,job,task,gaps,sample,scope,checks:[...new Set(checks)].join('。'),
+   reason:job?job.reasons.slice(0,4).join(' · ')||job.action:
+     (chosen?.label||'本批岗位')+'暂缺同时满足基本条件且资料齐全的岗位。先核实招聘资料。',
+   rules:[...new Set([path?.rule,'resume-artifact-and-scope','resume-application-gates'].filter(Boolean))]};
+}
+if(typeof module!=='undefined'&&module.exports) module.exports={financeRecommendationAudit,strategySnapshot,practicePlan,practiceTasks};
