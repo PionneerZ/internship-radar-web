@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n};
 const unknown=x=>x||'未知', date=x=>x?x.slice(0,16).replace('T',' '):'未知';
 try{feedback=JSON.parse(localStorage.getItem('finance-feedback-v1')||'{}')}catch{}
-const fields=['query','city','type','direction','family','eligibility','bucket','period','focus','resume','strategy','sort'];
+const fields=['query','city','type','direction','family','eligibility','bucket','period','focus','resume','strategy','sort','step-filter'];
 const financePage=typeof document!=='undefined';
 const restoreParams=new URLSearchParams(financePage?location.search:'');
 if(financePage){
@@ -18,11 +18,21 @@ if(financePage){
 function link(label,url){const a=el('a','',label);if(url&&(/^https?:\/\//.test(url)||(url.startsWith('/')||url.startsWith('./')))){a.href=url;if(!(url.startsWith('/')||url.startsWith('./'))){a.target='_blank';a.rel='noopener noreferrer'}}return a}
 function table(target,headers,rows){const wrap=el('div','tablewrap');wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',headers.join(' / '));const t=el('table'),head=el('tr'),body=el('tbody');headers.forEach(x=>head.append(el('th','',x)));const thead=el('thead');thead.append(head);t.append(thead,body);rows.forEach(r=>{const tr=el('tr');r.forEach(v=>{const td=el('td');if(v instanceof Node)td.append(v);else td.textContent=unknown(v);tr.append(td)});body.append(tr)});wrap.append(t);target.replaceChildren(wrap)}
 function toast(text,undo){clearTimeout(toastTimer);($('job-detail').open?$('job-detail'):document.body).append($('toast'));$('toast').replaceChildren(el('span','',text));if(undo){const b=el('button','','撤销');b.onclick=()=>{undo();$('toast').hidden=true};$('toast').append(b)}$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,6000)}
-function defaultSort(){return 'priority'}
+function defaultSort(){return view==='resume'?'resume':'priority'}
 function defaultPool(){return 'all'}
 function defaultPeriod(){return priorityOwner()?'all':'week'}
 function syncURL(){const p=new URLSearchParams();for(const [name,value] of new URLSearchParams(location.search))if(name.startsWith('rq_'))p.set(name,value);if(pool&&pool!==defaultPool())p.set('pool',pool);if(view!=='jobs')p.set('view',view);for(const id of fields){const v=$(id).value;if(v&&v!==({period:defaultPeriod(),sort:defaultSort()}[id]||''))p.set(id,v)}if(activeJob)p.set('job',activeJob);const query=p.toString();history.replaceState(null,'',location.pathname+(query?'?'+query:''))}
-function setView(next){view=['jobs','unread','research','coverage','profile','acceptance'].includes(next)?next:'jobs';for(const x of ['jobs','unread','research','coverage','profile','acceptance'])$(x).hidden=x!==view;$('decision-entry').hidden=view!=='jobs';document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));syncURL()}
+function setView(next){
+ const pages=['jobs','unread','research','coverage','profile','acceptance'];
+ const personal=next==='resume'&&Boolean(DATA?.profile.resume_screen);
+ view=personal?'resume':pages.includes(next)?next:'jobs';
+ for(const id of pages)$(id).hidden=id!==(personal?'jobs':view);
+ $('decision-entry').hidden=view!=='jobs';
+ $('jobs').classList.toggle('owner-plan',personal);
+ $('jobs').querySelector('h2').textContent=personal?'我的推荐':'金融实习';
+ document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));
+ syncURL();
+}
 function option(id,value,label=value){const o=el('option','',label);o.value=value;$(id).append(o)}
 function inPeriod(j,period){
  if(period==='all')return true;
@@ -40,7 +50,9 @@ function card(j,assessment){
  const top=el('div','cardhead'),title=el('div','card-title');
  const open=el('button','job-title',j.title.replace(/[【\[]感兴趣可以私信[】\]]/g,'').trim());
  open.onclick=()=>showDetail(j);title.append(open);
- const state=assessment?priorityBadge(assessment):el('span','badge '+(j.bucket==='明显不符'?'conflict':j.bucket==='优先看'?'positive':'warning'),j.bucket);
+ const plan=assessment?.personal;
+ const state=view==='resume'&&plan?el('span','badge '+(plan.key==='ready'?'positive':plan.key==='conflict'?'conflict':''),plan.label):
+  assessment?priorityBadge(assessment):el('span','badge '+(j.bucket==='明显不符'?'conflict':j.bucket==='优先看'?'positive':'warning'),j.bucket);
  top.append(title,state);
  c.append(top,jobFacts(j,assessment),ReadingQueue.sourceRow(j.sources,PRODUCT,jobSourceOptions()));
  if(isCardExcerpt(j))c.append(el('p','small','卡片摘录 · 原文待核'));
@@ -53,12 +65,12 @@ function card(j,assessment){
   const result=assessment.resume;
   c.dataset.resumeState=result.state;
    if(result.application)c.dataset.resumeApplication=result.application;
-   const first=result.pairs[0];
-   const gap=result.missingDuties[0]?.unmet.join('、');
-   const proof=el('div','resume-card-status');
-   proof.append(el('strong','',resumeApplicationLabels[result.application]||resumeLabels[result.state]));
-   if(first)proof.append(el('span','job-fact-note',first.experience+' → '+first.jd));
-   if(gap||result.verifications[0])proof.append(el('span','job-fact-note',gap?'待补证 · '+gap:result.verifications[0]));
+   const proof=el('div','resume-card-status personal-proof');
+   const pair=result.pairs[0];
+   c.dataset.step=plan.key;
+   if(pair)proof.append(el('strong','',resumeLabels[result.state]+' · '+pair.experience),
+                        el('p','sample-text',pair.quote));
+   proof.append(el('p','next-step',plan.next));
    c.append(proof);
  }
  const bottom=el('div','card-bottom'),tags=el('div','signals');
@@ -1002,7 +1014,6 @@ function financeFit(j,profile,work){
 const resumeLabels={direct:'简历直接对口',transfer:'方法可迁移',review:'职责需复核',gap:'暂无对应作品',conflict:'硬条件冲突',closed:'招聘已结束'};
 const resumeApplicationLabels={ready:'对口且可投',direct_pending:'对口待核'};
 const resumeFilterLabels={...resumeLabels,...resumeApplicationLabels,verify:'有待确认条件','':'全部岗位'};
-const resumeOrder={ready:0,direct_pending:1,direct:1,transfer:2,review:3,gap:4,conflict:5,closed:6};
 const resumeArtifacts={
  fund_entry:/基金(?:公司|产品|经理)?(?:准入|入池|尽调底稿)|基金池(?:维护|跟踪)|(?:维护|跟踪)基金池/,
  macro_note:/(?:宏观|利率|市场|持仓)[^。；]{0,14}(?:研究备忘|数据跟踪|数据整理|专题备忘)|(?:跟踪|整理)[^。；]{0,10}(?:宏观|利率|基金持仓)[^。；]{0,6}数据/,
@@ -1101,9 +1112,10 @@ function resumeScreen(a,profile){
  const cv=profile?.resume_screen;
  if(!cv?.evidence?.length)return null;
  const j=a.j;
- const verifications=[...new Set([
+ const checks=[...new Set([
   ...a.resumeChecks,!a.opening.open&&'核实是否仍在招聘',
  ].filter(Boolean))];
+ const verifications=checks.filter(s=>!checks.some(other=>other.startsWith(s+' · ')));
  const applicationGate=comparisonMethod?.resume_screen?.application_policy==='confirmed_open_and_requirements';
  const result=(state,summary,pairs=[],gates=verifications,missingDuties=[])=>({
   state,summary,pairs,verifications:gates,missingDuties,source:cv.label,
@@ -1301,7 +1313,77 @@ function financeAssessment(j,data,now){
     .map(c=>c.name+'待核 · '+c.quote),
   ]};
  assessment.resume=resumeScreen(assessment,data.profile);
+ if(assessment.resume)assessment.personal=personalDecision(assessment,data.profile,hasEntry,requirements);
  return assessment;
+}
+
+const personalSteps={
+ ready:'对口可投',verify:'优先核实',build:'补作品',source:'补招聘资料',
+ backup:'备选',conflict:'条件冲突',closed:'已结束'
+};
+
+function personalDecision(a,profile,entry,requirements){
+ const {j,resume,career,opening,place}=a;
+ const path=strategyPath(j);
+ const choice=profile.owner_preferences?.values||{};
+ const pair=resume.pairs[0];
+ const backup=career.backup||a.companyValue.selection==='backup'||j.role_disposition||clientFinanceScopes[j.family];
+ const missing=new Set(j.decision?.information_missing||[]);
+ const sources=[
+  (!a.company||missing.has('company'))&&'招聘主体',
+  !place.known&&'工作地点或远程安排',
+  (resume.state==='review'||!a.resumeDuties.length)&&'本组具体职责',
+  (!requirements.length||missing.has('requirements'))&&'任职要求',
+  !entry&&'有效投递入口'
+ ].filter(Boolean);
+ const matchesRoute=choice.preferred_route===path?.id;
+ const target=['company','allocation','markets','credit'].includes(path?.id);
+ const factors=[
+  [Number(a.due),'核实在招且即将截止'],
+  [Number(matchesRoute),'你选的优先路线'],
+  [Number(opening.open),'官方仍在招'],
+  [Number(opening.current),'近七天有来源记录'],
+  [Number(resume.state==='direct'),'已有直接对口的作品'],
+  [Number(Boolean(pair)),'有可复用的简历样本'],
+  [Number(target),'符合金融市场与投研目标'],
+  [Number(Boolean(choice.preferred_city&&j.cities.includes(choice.preferred_city))),'你选的实习城市'],
+  [Number(Boolean(career.decisionUse&&career.owned)),'明确产出与使用人'],
+  [Number(Boolean(career.decisionWork)),'参与分析或投资判断'],
+  [Number(Boolean(a.mentoring)),'原文提及带教'],
+  [Number(a.businessStrength>=2),'对应业务有核验资料'],
+  [Number(Boolean(profile.long_term_city&&j.cities.includes(profile.long_term_city))),'可积累意向城市的经历'],
+  [Number(Boolean(entry)),'取得投递入口']
+ ];
+ const output=(key,next)=>({key,label:personalSteps[key],next,factors});
+ if(resume.state==='closed')return output('closed',resume.summary);
+ if(resume.state==='conflict')return output('conflict',resume.summary);
+ if(backup)return output('backup',career.backup?'按你的机构偏好列为备选。比较本组产出、带教与正式岗条件。':a.choice.note);
+ if(sources.length)return output('source','先补 '+sources.join('、')+'。');
+ if(resume.application==='ready')return output('ready','可准备投递。附上能说明本人分工的'+pair.experience+'样本。');
+ const gap=resume.missingDuties[0]?.unmet.join('、')||pair?.gaps[0];
+ if(pair&&(resume.state==='direct'||career.decisionWork&&(target||matchesRoute))){
+  const checks=[!opening.open&&'是否仍在招',
+   ...resume.verifications.filter(x=>!x.includes('仍在招聘')).map(x=>x.split(' · ')[0].replace(/待核$/,''))].filter(Boolean);
+  const todo=checks.length?'先核 '+[...new Set(checks)].slice(0,3).join('、')+'。':'';
+  return output('verify',todo+(gap?'作品还缺 '+gap.replace(/^需补/,'')+'。':todo?'':'核对本组会交给实习生的具体任务。'));
+ }
+ return output('build',gap?'补作品 · '+gap:('准备 '+(path?.work||resume.summary)));
+}
+
+function personalDifference(a,b){
+ const left=a.personal,right=b.personal;
+ if(left.key!==right.key){
+  const order=Object.keys(personalSteps);
+  return {diff:order.indexOf(left.key)-order.indexOf(right.key),reason:left.label+' / '+right.label};
+ }
+ for(const [index,[level,reason]] of left.factors.entries()){
+  const diff=right.factors[index][0]-level;
+  if(diff)return {diff,reason};
+ }
+ return {diff:0,reason:'同一优先级'};
+}
+function comparePersonal(a,b){
+ return personalDifference(a,b).diff||b.opening.seen-a.opening.seen||a.j.id.localeCompare(b.j.id);
 }
 
 const financeRankingVersion='chen-role-evidence-v27';
@@ -1945,6 +2027,9 @@ function strategyAdvice(path,cv){
  const rule=comparisonMethod.rules.find(item=>item.id===path.rule);
  const reference=el('details','');
  reference.append(el('summary','','比较依据 · '+rule.title),el('p','',rule.application));
+ const trace=el('a','','查课程原句与适用条件');
+ trace.href='/career/library#rule='+encodeURIComponent(rule.id);trace.target='_blank';trace.rel='noopener';
+ reference.append(trace);
  for(const sid of rule.source_ids.filter(id=>id.startsWith('chen-'))){
    const source=methodSources.get(sid);
    const at=source.sections?.[0];
@@ -1959,7 +2044,7 @@ function renderStrategy(cv){
  const path=strategyPaths.find(path=>path.id===$('strategy').value);
  const profile=DATA.profile;
  const facts=cv?.qualifications;
- const signature=JSON.stringify([path?.id,profile]);
+ const signature=JSON.stringify([view,path?.id,profile]);
  if(slot.strategySignature===signature)return;
  slot.strategySignature=signature;
  slot.replaceChildren();
@@ -1970,26 +2055,42 @@ function renderStrategy(cv){
    profile.long_term_city&&'长期 '+profile.long_term_city,
    profile.career_preferences?.backup_employers?.length&&profile.career_preferences.backup_employers.join('、')+' 作备选',
  ].filter(Boolean);
- slot.append(el('p','',preferences.join(' · ')));
+ const plan=profile.owner_preferences?.values||{};
+ const name=strategyPaths.find(p=>p.id===plan.preferred_route)?.label;
+ const schedule=[plan.days_per_week&&plan.days_per_week+' 天/周',plan.months&&plan.months+' 个月',plan.available_date&&plan.available_date+' 起'].filter(Boolean);
+ const policy=el('details','personal-policy');
+ policy.append(el('summary','',path?path.label+' · 看作品建议与课程依据':'为什么这样排序'));
+ policy.append(el('p','',preferences.join(' · ')),
+  el('p','','先查招聘主体、地点、职责、入口和硬条件。在同类行动里，先看已核在招且临近截止的岗位，再看你选的路线、开放与时效、作品匹配、城市、产出与带教。'),
+  el('p','','收入上限要看正式岗的固定收入、奖金条件和晋升路径。未知的待遇、名气和留用概率均不加分。'));
+ if(view==='resume'){
+  const info=[facts?.expected&&facts.expected+' 毕业',name||profile.career,
+   plan.preferred_city?plan.preferred_city+'优先':profile.internship_cities.join(' / '),
+   schedule.join(' · ')||'出勤未定'];
+  $('resume-description').textContent=info.filter(Boolean).join(' · ');
+ }
  const actions=el('div','strategy-links');
  for(const [href,title] of [['/career/library','查陈思炜资料与规则'],['/career/report','个人策略报告 PDF']]){
    const link=el('a','',title);link.href=href;link.target='_blank';link.rel='noopener';
    actions.append(link);
  }
  slot.append(actions);
+ const destination=view==='resume'?policy:slot;
+ if(view==='resume')slot.append(policy);
+ else slot.prepend(el('p','',preferences.join(' · ')));
  for(const plan of cv.planning||[]){
    const next=el('p','');
    next.append(el('strong','',plan.name+' · '),document.createTextNode(plan.task+' '));
    const ref=el('a','','陈思炜课程时间线');
    ref.href='/career/library#calendar';ref.target='_blank';ref.rel='noopener';
    next.append(ref);
-   slot.append(next);
+  destination.append(next);
  }
- if(path)slot.append(strategyAdvice(path,cv));
+ if(path)destination.append(strategyAdvice(path,cv));
  else{
    const prepared=strategyPaths.filter(p=>['company','allocation','debt'].includes(p.id)&&
      cv.evidence.some(sample=>p.kinds.includes(sample.kind)));
-   if(prepared.length)slot.append(el('p','','先比较 '+prepared.map(p=>p.label).join('、')+'。选一条路线可跨岗位池查看作品建议、面试追问及出处。'));
+   if(prepared.length)destination.append(el('p','','先比较 '+prepared.map(p=>p.label).join('、')+'。选一条路线可跨岗位池查看作品建议、面试追问及出处。'));
  }
 }
 
@@ -1997,25 +2098,34 @@ function renderResumePanel(assessment,rows){
  const cv=DATA.profile?.resume_screen;
  $('resume-control').hidden=!cv;
  $('resume-owner').hidden=Boolean(cv)||priorityOwner();
- $('resume-description').textContent=cv?
+ if(view!=='resume'||!cv)$('resume-description').textContent=cv?
    cv.label+' · '+cv.evidence.length+' 条工作样本 · 分别核对岗位职责与投递条件':
   priorityOwner()?'当前无法读取已核验的简历样本。请在连接工作台后刷新。':'登录个人实时版可用本机简历筛选岗位。';
  const active=$('resume').value;
   $('resume-active').textContent=active?resumeFilterLabels[active]:'';
  if(!cv)return;
  renderStrategy(cv);
- const results=rows.map(j=>assessment.get(j.id)?.resume);
+ const step=view==='resume'?$('step-filter').value:'';
+ const results=rows.filter(j=>!step||assessment.get(j.id).personal.key===step).map(j=>assessment.get(j.id).resume);
+ if(view==='resume'){
+  const applicable=rows.map(j=>assessment.get(j.id)).filter(a=>matchesResume(a.resume,active));
+  for(const opt of $('step-filter').options){
+   const total=applicable.filter(a=>!opt.value||opt.value===a.personal.key).length;
+   opt.textContent=(personalSteps[opt.value]||'全部行动')+' ('+total+')';
+  }
+ }
  for(const option of $('resume').options){
    const title=resumeFilterLabels[option.value];
   option.textContent=title+' ('+results.filter(result=>matchesResume(result,option.value)).length+')';
  }
 }
 
+let shownCount=16,lastPlanFilter='';
 function render(){
  if(!DATA)return;
  const assessment=financeAssessments();
  const q=$('query').value.trim().toLowerCase(),focus=$('focus').value,period=$('period').value;
- ReadingQueue.mountClues($('jobs'),PRODUCT?.reading_queue,'finance',DATA.jobs,PRODUCT);
+ if(view!=='resume')ReadingQueue.mountClues($('jobs'),PRODUCT?.reading_queue,'finance',DATA.jobs,PRODUCT);
  ReadingQueue.decisions($('decision-entry'),PRODUCT?.reading_queue,DATA.jobs.filter(j=>!feedback[j.id]?.ignored),PRODUCT?.image_issues,(key,stage,scope)=>{
   if(key==='pending'||key==='gaps'||key==='reconciled'){
    setView('unread');ReadingQueue.show($('reading-panel'),stage,scope);return
@@ -2043,8 +2153,9 @@ function render(){
  const filter=$('resume').value;
  const matches=j=>matchesResume(assessment?.get(j.id)?.resume,filter);
  const filtered=directional.filter(matches);
- renderPriorityPanel(assessment,filter?scoped.filter(matches):scoped,filtered);
- const rows=filtered.filter(matchesBucket);
+ if(view!=='resume')renderPriorityPanel(assessment,filter?scoped.filter(matches):scoped,filtered);
+ const step=view==='resume'&&$('step-filter').value;
+ const rows=filtered.filter(j=>matchesBucket(j)&&(!step||assessment.get(j.id).personal.key===step));
  const rank={主方向:0,研究扩展:1,探索比较:2,相邻备选:3};
  rows.sort((a,b)=>{
   if((order==='priority'||order==='resume')&&assessment){
@@ -2053,9 +2164,7 @@ function render(){
     if(applied)return applied;
    }
    const left=assessment.get(a.id),right=assessment.get(b.id);
-   const byResume=order==='resume'?(resumeOrder[left.resume?.application??left.resume?.state]??7)-
-    (resumeOrder[right.resume?.application??right.resume?.state]??7):0;
-   return byResume||compareFinance(left,right);
+   return order==='resume'&&left.personal&&right.personal?comparePersonal(left,right):compareFinance(left,right);
   }
   const bad=Number(a.bucket==='明显不符')-Number(b.bucket==='明显不符');
   if(bad)return bad;
@@ -2082,7 +2191,17 @@ function render(){
   reset.onclick=resetFilters;
   empty.append(reset);
   $('cards').replaceChildren(empty);
- }else $('cards').replaceChildren(...rows.map(j=>card(j,assessment?.get(j.id))));
+ }else{
+  const signature=JSON.stringify([view,pool,...fields.map(id=>$(id).value)]);
+  if(lastPlanFilter!==signature){shownCount=16;lastPlanFilter=signature}
+  const visible=view==='resume'?rows.slice(0,shownCount):rows;
+  $('cards').replaceChildren(...visible.map(j=>card(j,assessment?.get(j.id))));
+  if(visible.length<rows.length){
+   const more=el('button','plan-more','继续显示 '+Math.min(16,rows.length-visible.length)+' 条 · 已显示 '+visible.length+' / '+rows.length);
+   more.onclick=()=>{shownCount+=16;render();$('cards').children[visible.length]?.querySelector('.job-title')?.focus()};
+   $('cards').append(more);
+  }
+ }
  $('inbox').replaceChildren();
  for(const [key,label]of[['','全部'],['new','新发现'],['open','已核开放'],['closing','临近截止'],['changed','有变化'],['saved','收藏']]){
   const b=el('button','quick-focus');
@@ -2171,6 +2290,28 @@ function renderResumeDetail(result,j){
  const section=el('section','finance-priority resume-detail');
  section.append(el('h3','','简历筛选 · '+resumeLabels[result.state]));
  const body=el('div','resume-detail-body');
+ const a=j&&financeAssessments().get(j.id);
+ if(a?.personal){
+  body.append(el('strong','',a.personal.label+' · '+a.personal.next));
+  const factors=a.personal.factors.filter(([value])=>value>0).map(([,reason])=>reason);
+  if(!['closed','conflict'].includes(a.personal.key)){
+   if(factors.length)body.append(el('p','','本岗排序依据 · '+factors.join('、')));
+   const peers=[...financeAssessments().values()].filter(other=>
+    other.personal?.key===a.personal.key&&other.j.id!==j.id&&!feedback[other.j.id]?.ignored&&!feedback[other.j.id]?.applied&&
+    strategyPath(other.j)?.id===strategyPath(j)?.id&&other.company&&other.company!==a.company);
+   const peer=peers.sort(comparePersonal)[0];
+   if(peer){
+    const {diff,reason}=personalDifference(a,peer);
+    const compare=el('details','strategy-detail');
+    compare.append(el('summary','','同路线比较 · '+peer.company),
+     el('p','',diff?(diff<0?'本岗':'对方岗位')+'排在前面，因为'+reason+'。':reason+'，按来源时间排列。'),
+     el('p','',peer.j.title+' · '+peer.place.where));
+    const inspect=el('button','','看这条招聘要求');
+    inspect.onclick=()=>{showDetail(peer.j);$('job-detail').scrollTop=0};
+    compare.append(inspect);body.append(compare);
+   }
+  }
+ }
  body.append(el('p','',result.summary));
  const step=internshipStep(j);
  if(step&&!['conflict','closed'].includes(result.state))body.append(el('p','',step));
@@ -2214,7 +2355,7 @@ function renderResumeDetail(result,j){
    body.append(el('p','muted','面试可问这项成果交给谁、用于什么。'));
  }
  const method=methodSources.get('chen-pe-case-ownership')||methodSources.get('chen-hiring-language-work-evidence');
- if(method)body.append(link(method.title,method.url));
+ if(method)body.append(link('课程笔记 · '+method.title,'/career/library#note='+encodeURIComponent(method.id)));
  section.append(body);
  return section;
 }
@@ -2318,8 +2459,10 @@ function setupData(initial=false){
  if(cv&&$('strategy').options.length===1){
    for(const path of strategyPaths)option('strategy',path.id,path.label);
  }
- if(!cv){desired.strategy='';renderStrategy(null)}
- if(cv&&!resumeSort)option('sort','resume','简历对口与可投优先');
+ if(cv&&$('step-filter').options.length===1)for(const [key,label] of Object.entries(personalSteps))option('step-filter',key,label);
+ if(!cv){desired.strategy='';desired['step-filter']='';if(view==='resume')setView('jobs');renderStrategy(null)}
+ if(cv&&!resumeSort)option('sort','resume','按我的目标排序');
+ if(initial&&cv&&restoreParams.get('view')==='resume'&&!restoreParams.has('sort'))desired.sort='resume';
  if(!cv){
   resumeSort?.remove();
   desired.resume='';
@@ -2401,9 +2544,65 @@ async function load(initial=false){
 }
 function renderRuntime(s){if(s.snapshot_at){if(!s.finance_published_at||s.finance_published_at===DATA?.generated_at)RadarPublication.update(s);return;}const running=s.status==='running';$('refresh').disabled=running||updating;$('refresh').textContent=running||updating?'正在更新…':'更新岗位';$('status').textContent=running?'正在后台读取，完成后自动更新页面':s.status==='failed'?'上次更新失败 · 已保留成功结果':'每 '+(s.reconcile_minutes??2)+' 分钟检查新消息 · 未读内容独立补齐';if(s.status==='failed')toast('后台更新失败，可重试；已保留成功结果')}
 async function refreshNow(){if(updating)return;updating=true;$('refresh').disabled=true;$('refresh').textContent='正在更新…';const old=DATA?.generated_at;try{const r=await fetch('/api/refresh',{method:'POST',headers:{'X-Workbench':'local'}});if(!r.ok)throw Error('更新未启动（'+r.status+'），请重试。');toast('后台更新已开始，完成后自动显示结果');let seen=false,done=false;for(let n=0;n<90;n++){await new Promise(r=>setTimeout(r,2000));const r=await fetch('./data/status.json');if(!r.ok)throw Error('更新状态暂时无法读取，请稍后重试');const s=await r.json();renderRuntime(s);if(s.status==='running'){seen=true;continue}if(s.status==='failed')throw Error('本次更新失败，已保留上次结果');if(s.status==='ok'&&(seen||n>=1)){await load();toast(DATA.generated_at===old?'更新完成，当前没有新增岗位':'岗位已更新，筛选已保留');done=true;break}}if(!done)toast('后台仍在处理，下次进入会读取最新结果')}catch(e){toast(e.message);$('status').textContent=e.message}finally{updating=false;$('refresh').disabled=false;$('refresh').textContent='更新岗位'}}
+function restorePreferences(){
+ const form=$('plan-form'),saved=DATA.profile.owner_preferences;
+ const route=form.elements.preferred_route,city=form.elements.preferred_city;
+ if(route.options.length===1)for(const path of strategyPaths)route.add(new Option(path.label,path.id));
+ if(city.options.length===1)for(const name of DATA.profile.internship_cities)city.add(new Option(name,name));
+ for(const control of form.elements)if(control.name)control.value=saved.values[control.name]??'';
+ form.dataset.version=saved.version;
+ $('save-state').textContent='';
+}
+async function submitPreferences(e){
+ e.preventDefault();
+ const form=e.currentTarget,fields=new FormData(form);
+ const values=Object.fromEntries(fields.entries());
+ for(const k of ['days_per_week','months'])values[k]=values[k]?Number(values[k]):null;
+ const message=$('save-state'),dialog=$('profile-editor');
+ if(form.inert)return;
+ form.inert=true;
+ try{
+  const r=await fetch('/api/preferences',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({version:Number(form.dataset.version),values}),signal:AbortSignal.timeout(15000)});
+  const response=await r.json();
+  if(!r.ok)throw new Error(response.error||'保存失败');
+  if(!await load()||DATA.profile.owner_preferences.version!==response.version)
+   throw new Error('请重新读取已保存条件，再确认当前顺序。');
+  dialog.close();
+  $('sort').value='resume';
+  render();
+  toast('已按个人条件重算全部金融岗位');
+ }catch(error){message.textContent=error.message||'请检查连接后重试。'}
+ finally{form.inert=false}
+}
 if(financePage){
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));for(const id of fields)$(id).addEventListener(id==='query'?'input':'change',()=>DATA&&render());$('quick-query').addEventListener('input',()=>{$('query').value=$('quick-query').value;render()});$('clear').onclick=resetFilters;$('refresh').onclick=refreshNow;$('filters-toggle').onclick=()=>{$('filter-panel').open=!$('filter-panel').open;if($('filter-panel').open){$('filter-panel').scrollIntoView({block:'nearest'});$('query').focus()}};$('filter-panel').addEventListener('toggle',()=>$('filters-toggle').setAttribute('aria-expanded',$('filter-panel').open));$('close-detail').onclick=()=>$('job-detail').close();$('job-detail').addEventListener('close',()=>{activeJob=null;syncURL()});
 for(const id of fields){$(id).name=id;$(id).autocomplete='off'}
+ const personal=el('button','','我的推荐');
+ personal.dataset.view='resume';personal.setAttribute('aria-pressed','false');
+ const jobs=document.querySelector('button[data-view="jobs"]');
+ jobs.after(personal);
+ personal.onclick=()=>{
+  if(!DATA){toast('岗位读取中');return}
+  if(!DATA.profile.resume_screen){location.href=$('resume-owner').href;return}
+  if(view==='resume')return;
+  setView('resume');$('resume-panel').open=true;resetFilters();
+ };
+ jobs.onclick=()=>{
+  setView('jobs');
+  $('step-filter').value='';
+  render();
+ };
+ $('edit-profile').onclick=()=>{
+  if(!DATA?.profile.owner_preferences){toast('请重新连接个人版');return}
+  restorePreferences();$('profile-editor').showModal();
+ };
+ $('close-plan').onclick=()=>$('profile-editor').close();
+ $('restore-plan').onclick=async()=>{
+  if(await load())restorePreferences();
+  else $('save-state').textContent='暂时无法读取。请检查连接。';
+ };
+ $('plan-form').onsubmit=submitPreferences;
 $('strategy').addEventListener('change',()=>{
  if(!$('strategy').value)return;
  pool='all';
@@ -2442,18 +2641,26 @@ async function checkBackground(){
  checkingBackground=true;
  try{
   const r=await fetch('./data/status.json',{cache:'no-store'});
-  if(r.ok){const status=await r.json();const published=status.finance_published_at||status.published_at||status.finished_at;if(published&&(!DATA||Date.parse(published)>Date.parse(DATA.generated_at)))await load();renderRuntime(status);}
+  if(r.ok){
+   const status=await r.json();
+   const published=status.finance_published_at||status.published_at||status.finished_at;
+   const version=DATA?.profile.owner_preferences?.version;
+   const changed=version!=null&&status.preferences_version!=null&&version!==status.preferences_version;
+   if(changed||published&&(!DATA||Date.parse(published)>Date.parse(DATA.generated_at)))await load();
+   renderRuntime(status);
+  }
  }catch{window.RadarPublication?.markUnavailable?.()}finally{checkingBackground=false}
 }
 if(financePage){setInterval(checkBackground,60000);document.addEventListener('visibilitychange',checkBackground);}
 function strategySnapshot(data,now=Date.now()){
- const rows=data.jobs.map(j=>financeAssessment(j,data,now)).sort(compareFinance);
- return rows.filter(a=>a.resume).map(a=>({
+ const rows=data.jobs.map(j=>financeAssessment(j,data,now)).filter(a=>a.personal).sort(comparePersonal);
+ return rows.map(a=>({
   id:a.j.id,company:a.company,team:a.j.team,title:a.j.title,cities:a.j.cities,route:strategyPath(a.j)?.id,
   state:a.resume.state,application:a.resume.application,open:a.opening.open,backup:a.career.backup,
   cohort:a.j.matching.eligibility.conditions.find(c=>c.name==='毕业届别')?.state,
   duties:a.resumeDuties,step:['conflict','closed'].includes(a.resume.state)?'':internshipStep(a.j),
-  pair:a.resume.pairs[0],checks:a.resume.verifications,missing:a.resume.missingDuties,
+   pair:a.resume.pairs[0],checks:a.resume.verifications,missing:a.resume.missingDuties,
+   next:a.personal.next,action:a.personal.label,
  }));
 }
 if(typeof module!=='undefined'&&module.exports) module.exports={financeRecommendationAudit,strategySnapshot};
