@@ -2756,7 +2756,8 @@ async function checkBackground(){
    const published=status.finance_published_at||status.published_at||status.finished_at;
    const version=DATA?.profile.owner_preferences?.version;
    const changed=version!=null&&status.preferences_version!=null&&version!==status.preferences_version;
-   if(changed||published&&(!DATA||Date.parse(published)>Date.parse(DATA.generated_at)))await load();
+    const queueChanged=status.mode==='live'&&PRODUCT&&Date.parse(status.published_at)>Date.parse(PRODUCT.generated_at);
+    if(changed||queueChanged||published&&(!DATA||Date.parse(published)>Date.parse(DATA.generated_at)))await load();
    renderRuntime(status);
   }
  }catch{window.RadarPublication?.markUnavailable?.()}finally{checkingBackground=false}
