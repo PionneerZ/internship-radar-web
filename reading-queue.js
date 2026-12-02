@@ -319,9 +319,10 @@ window.ReadingQueue = (() => {
    if(scope?.name)button.setAttribute('aria-label',scope.name+' · '+label);
    button.onclick=()=>onSource(scope);return button;
   }
-  function subscriptionAudit(audit,open,onSource){
+ function subscriptionAudit(audit,previous,onSource){
   const detail=el('details','rq-subscription-audit');
-  detail.open=Boolean(open);
+  detail.open=Boolean(previous?.open);
+  const expanded=new Set(Array.from(previous?.querySelectorAll('.rq-observed[open]') || [], n=>n.dataset.publisher));
   const connected=audit.accounts.filter(a=>a.listing_state==='latest').length;
   const unindexed=audit.observed_unindexed||0;
   const confirmed=audit.recovered_articles+unindexed;
@@ -340,9 +341,25 @@ window.ReadingQueue = (() => {
    if(a.recovered_articles)row.append(el('span','',`补回链接 ${a.recovered_articles} 篇`));
    if(a.reading?.total)row.append(el('span','',readingTally(a.reading)));
    if(a.group_shared_articles>0)row.append(el('span','',`群内转发 ${a.group_shared_articles} 篇 · ${a.group_shared_complete} 篇已读全`));
-   if(a.observed_unindexed)row.append(el('span','rq-intake-warning',`待找原文链接 ${a.observed_unindexed} 篇`));
-    row.append(el('span','',latest));
-    if(a.reading?.total)row.append(auditButton('查看文章',onSource,{kind:'account',name:a.name}));
+   row.append(el('span','',latest));
+   if(a.reading?.total)row.append(auditButton('查看文章',onSource,{kind:'account',name:a.name}));
+   if(a.observed_unindexed){
+    const label=`待找原文链接 ${a.observed_unindexed} 篇`;
+    if(a.observed_titles?.length){
+     const gap=el('details','rq-observed');
+     gap.dataset.publisher=a.name;
+     gap.open=expanded.has(a.name);
+     gap.append(el('summary','rq-intake-warning',label));
+     const titles=el('ul');
+     for(const post of a.observed_titles){
+      const item=el('li');
+      item.append(el('span','',post.published_on || '日期待核'),el('span','',post.title));
+      titles.append(item);
+     }
+     gap.append(titles);
+     row.append(gap);
+    }else row.append(el('span','rq-intake-warning',label));
+   }
    list.append(row);
   }
   detail.append(list);
@@ -397,7 +414,7 @@ window.ReadingQueue = (() => {
   if(i.subscription_feed_at)line.append(el('span','','微信订阅列表最近更新 '+time(i.subscription_feed_at)));
   if(i.feed_gap)line.append(el('span','rq-intake-warning','微信订阅列表有更新，已跟踪公众号本机入库落后。'));
   if(i.recovered_articles)line.append(el('span','',`从微信补回原文链接 ${i.recovered_articles} 篇 · 最新 ${time(i.recovered_at)}`));
-   if(i.subscription_audit)line.append(subscriptionAudit(i.subscription_audit,previous.querySelector('.rq-subscription-audit')?.open,onSource));
+   if(i.subscription_audit)line.append(subscriptionAudit(i.subscription_audit,previous.querySelector('.rq-subscription-audit'),onSource));
   if(Date.parse(q.cooldown_until)>Date.now())line.append(el('span','rq-intake-warning','微信正文等待访问验证 · 下次检查 '+time(q.cooldown_until)));
   if(w?.connection==='login_required'||q.local_login){
    line.append(el('span','rq-intake-warning','微信读书补读待登录'));
