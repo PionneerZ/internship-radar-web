@@ -18,7 +18,7 @@ if(financePage){
 function link(label,url){const a=el('a','',label);if(url&&(/^https?:\/\//.test(url)||(url.startsWith('/')||url.startsWith('./')))){a.href=url;if(!(url.startsWith('/')||url.startsWith('./'))){a.target='_blank';a.rel='noopener noreferrer'}}return a}
 function table(target,headers,rows){const wrap=el('div','tablewrap');wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',headers.join(' / '));const t=el('table'),head=el('tr'),body=el('tbody');headers.forEach(x=>head.append(el('th','',x)));const thead=el('thead');thead.append(head);t.append(thead,body);rows.forEach(r=>{const tr=el('tr');r.forEach(v=>{const td=el('td');if(v instanceof Node)td.append(v);else td.textContent=unknown(v);tr.append(td)});body.append(tr)});wrap.append(t);target.replaceChildren(wrap)}
 function toast(text,undo){clearTimeout(toastTimer);($('job-detail').open?$('job-detail'):document.body).append($('toast'));$('toast').replaceChildren(el('span','',text));if(undo){const b=el('button','','撤销');b.onclick=()=>{undo();$('toast').hidden=true};$('toast').append(b)}$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,6000)}
-function defaultSort(){return view==='resume'?'resume':'priority'}
+function defaultSort(){return view==='resume'?'resume':'complete'}
 function defaultPool(){return 'all'}
 function defaultPeriod(){return priorityOwner()?'all':'week'}
 function syncURL(){const p=new URLSearchParams();for(const [name,value] of new URLSearchParams(location.search))if(name.startsWith('rq_'))p.set(name,value);if(pool&&pool!==defaultPool())p.set('pool',pool);if(view!=='jobs')p.set('view',view);for(const id of fields){const v=$(id).value;if(v&&v!==({period:defaultPeriod(),sort:defaultSort()}[id]||''))p.set(id,v)}if(activeJob)p.set('job',activeJob);const query=p.toString();history.replaceState(null,'',location.pathname+(query?'?'+query:''))}
@@ -1956,8 +1956,9 @@ function renderPriorityPanel(assessment,scoped,directional){
  if(!assessment){$('personal-picks')?.remove();return}
  let panel=$('personal-picks');
  if(!panel){
-  panel=el('section','personal-picks');
+  panel=el('details','personal-picks');
   panel.id='personal-picks';
+  panel.append(el('summary','','比较机构、业务与岗位优先级'));
   panel.setAttribute('aria-label','评估优先级筛选');
   const peer=el('section','career-peer');peer.id='career-peer';peer.hidden=true;
   panel.append(el('div','priority-summary'),el('p','career-pay-note'),el('div','career-shortlist'),peer,el('div','priority-filters'));
@@ -2224,8 +2225,8 @@ function render(){
  const q=$('query').value.trim().toLowerCase(),focus=$('focus').value,period=$('period').value;
  if(view!=='resume')ReadingQueue.mountClues($('jobs'),PRODUCT?.reading_queue,'finance',DATA.jobs,PRODUCT);
  ReadingQueue.decisions($('decision-entry'),PRODUCT?.reading_queue,DATA.jobs.filter(j=>!feedback[j.id]?.ignored),PRODUCT?.image_issues,(key,stage,scope)=>{
-  if(key==='pending'||key==='gaps'||key==='reconciled'){
-   setView('unread');ReadingQueue.show($('reading-panel'),stage,scope);return
+  if(key==='pending'||key==='gaps'||key==='reconciled'||key==='complete'){
+   setView('unread');ReadingQueue.show($('reading-panel'),stage,scope,key==='complete'?'complete':'');return
   }
   pool='all';
    for(const id of fields)$(id).value=({period:'week',sort:defaultSort(),focus:key}[id]||'');
@@ -2256,12 +2257,16 @@ function render(){
  const rows=filtered.filter(j=>matchesBucket(j)&&(!step||assessment.get(j.id).personal.key===step));
  const rank={主方向:0,研究扩展:1,探索比较:2,相邻备选:3};
  rows.sort((a,b)=>{
-  if((order==='priority'||order==='resume')&&assessment){
+   if((order==='complete'||order==='priority'||order==='resume')&&assessment){
    if(focus!=='applied'){
     const applied=Number(!!feedback[a.id]?.applied)-Number(!!feedback[b.id]?.applied);
     if(applied)return applied;
    }
    const left=assessment.get(a.id),right=assessment.get(b.id);
+    if(order==='complete'){
+     const ready=Number(matchesFocus(b,'ready',right))-Number(matchesFocus(a,'ready',left));
+     if(ready)return ready;
+    }
    return order==='resume'&&left.personal&&right.personal?comparePersonal(left,right):compareFinance(left,right);
   }
   const bad=Number(a.bucket==='明显不符')-Number(b.bucket==='明显不符');
@@ -2523,7 +2528,11 @@ function setupData(initial=false){
  const desired=Object.fromEntries(fields.map(id=>[id,$(id).value]));
  if(first){desired.period=defaultPeriod();desired.sort=defaultSort()}
  const priorPriority=$('sort').querySelector('[value="priority"]'),owner=true;
- if(owner&&!priorPriority){option('sort','priority','评估优先级');$('sort').prepend($('sort').lastElementChild);desired.sort='priority'}
+  if(owner&&!priorPriority){
+   option('sort','priority','评估优先级');$('sort').prepend($('sort').lastElementChild);
+   option('sort','complete','资料齐备优先');$('sort').prepend($('sort').lastElementChild);
+   desired.sort=defaultSort();
+  }
  else if(!owner&&priorPriority){priorPriority.remove();if(desired.sort==='priority')desired.sort='direction'}
  if(owner!==Boolean(priorPriority)){
   const states=owner?financeChoices:
@@ -2567,7 +2576,7 @@ function setupData(initial=false){
   desired.resume='';
   if(desired.sort==='resume')desired.sort=defaultSort();
  }
- if(initial&&cv)$('resume-panel').open=true;
+  if(initial&&cv)$('resume-panel').open=restoreParams.get('view')==='resume'||['resume','strategy','step-filter'].some(key=>restoreParams.has(key));
  for(const id of fields){
   const field=$(id);
   const fallback=({period:defaultPeriod(),sort:defaultSort()}[id]||'');

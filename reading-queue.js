@@ -453,20 +453,34 @@ window.ReadingQueue = (() => {
    const heading=el('div','rq-decision-heading');
    heading.append(el('strong','','日常速览'),el('span','','岗位与补读 · 近七天'));
      const intake=intakeStatus(queue,root,scope=>onAction('reconciled','reconciled',scope));
-   root.replaceChildren(heading);
-    if(intake)root.append(intake);
+   const summary=queue?.intake?.reconciliation_reading;
+   let actions=root;
+   if(document.getElementById('resume-panel')&&summary){
+    const overview=el('details','rq-board-summary');
+    overview.open=!!root.querySelector('.rq-board-summary')?.open;
+    overview.append(el('summary','','岗位筛选与逐号对账'));
+    actions=el('div','rq-decisions');
+    overview.append(actions);
+    const complete=auditButton('正文原图齐全 '+summary.complete+' / '+summary.total+' 篇 →',()=>onAction('complete','reconciled'));
+    complete.classList.add('rq-board-read');
+    complete.title=summary.from.slice(0,10)+' 起 · 已取得原文链接的文章';
+    complete.dataset.decision='complete';
+    root.replaceChildren(overview,complete);
+    if(active==='complete')complete.focus({preventScroll:true});
+   }else root.replaceChildren(heading);
+    if(intake)actions.append(intake);
   for(const [key,label,count,hint] of entries){
    const b=el('button','rq-decision');b.type='button';b.dataset.decision=key;
     if(!['pending','gaps'].includes(key))b.setAttribute('aria-pressed',String(key===activeKey));
    b.append(el('span','rq-decision-label',label),el('strong','',count),el('small','',hint));
-   b.onclick=()=>onAction(key,key==='gaps'?(missing?'group_images':'sources'):'pending');root.append(b);
+   b.onclick=()=>onAction(key,key==='gaps'?(missing?'group_images':'sources'):'pending');actions.append(b);
    if(key===active)b.focus({preventScroll:true});
   }
  }
  const states=new WeakMap();
-  function show(root,stage,origin){
+  function show(root,stage,origin,auditStatus=''){
   const s=states.get(root);if(!s)return;
-   Object.assign(s,{period:['priority','pending'].includes(stage)?'week':'all',stage,origin,auditStatus:'',topic:'',kind:'',account:'',query:'',page:0});s.input.value='';render(s);save(s);
+   Object.assign(s,{period:['priority','pending'].includes(stage)?'week':'all',stage,origin,auditStatus,topic:'',kind:'',account:'',query:'',page:0});s.input.value='';render(s);save(s);
    if(stage==='reconciled'){
     s.result.focus({preventScroll:true});s.auditControls.scrollIntoView({block:'start'});
    }else{
@@ -478,12 +492,21 @@ window.ReadingQueue = (() => {
    if(key==='stage'){s.origin=undefined;s.auditStatus='';}
    render(s);save(s);
   }
- function save(s){const u=new URL(location.href);for(const k of ['period','stage','topic','kind','account','query']){const v=s[k];if(v&&v!==({period:'week',stage:'priority'})[k])u.searchParams.set('rq_'+k,v);else u.searchParams.delete('rq_'+k);}history.replaceState(null,'',u);}
+ function save(s){const u=new URL(location.href);for(const k of ['period','stage','topic','kind','account','query','auditStatus']){if(s[k])u.searchParams.set('rq_'+k,s[k]);else u.searchParams.delete('rq_'+k);}history.replaceState(null,'',u);}
  function mount(root,queue,images=[]){
   if(!root)return;
   if(!queue){root.replaceChildren(el('p','rq-alert','未读清单暂不可用，不能据此认定全部读完。'));return;}
   let s=states.get(root);
-   if(!s){const p=new URLSearchParams(location.search);s={period:['week','all','retained'].includes(p.get('rq_period'))?p.get('rq_period'):'week',stage:p.get('rq_stage')||'priority',topic:p.get('rq_topic')||'',kind:p.get('rq_kind')||'',account:p.get('rq_account')||'',query:p.get('rq_query')||'',auditStatus:'',page:0,opened:new Set()};states.set(root,s);}
+   if(!s){
+    const p=new URLSearchParams(location.search);
+    const ready=queue.intake?.reconciliation_reading?.complete&&!Array.from(p.keys()).some(k=>k.startsWith('rq_'));
+    s={period:['week','all','retained'].includes(p.get('rq_period'))?p.get('rq_period'):ready?'all':'week',
+      stage:p.get('rq_stage')||(ready?'reconciled':'priority'),topic:p.get('rq_topic')||'',kind:p.get('rq_kind')||'',
+      account:p.get('rq_account')||'',query:p.get('rq_query')||'',
+      auditStatus:ready?'complete':Object.hasOwn(auditStatuses,p.get('rq_auditStatus'))?p.get('rq_auditStatus'):'',
+      page:0,opened:new Set()};
+    states.set(root,s);
+   }
   s.queue=queue;s.images=images;
   if(!s.ui){
    root.classList.add('reading-queue');
@@ -513,7 +536,9 @@ window.ReadingQueue = (() => {
     s.result=el('p','rq-result');s.result.tabIndex=-1;s.result.setAttribute('role','status');s.result.setAttribute('aria-live','polite');s.list=el('div','rq-list');
    const pages=el('div','rq-pages');s.prev=el('button','','上一页');s.next=el('button','','下一页');s.pageLabel=el('span');s.prev.onclick=()=>{s.page--;render(s);};s.next.onclick=()=>{s.page++;render(s);};pages.append(s.prev,s.pageLabel,s.next);s.pages=pages;
    s.intake=el('div');
-    root.replaceChildren(head,s.intake,s.catalog,s.digest,overview,s.controls,s.auditControls,s.result,s.list,pages);s.ui=true;
+    const checks=el('details','rq-reading-checks');
+    checks.append(el('summary','','按公众号和群查看缺口、补读时间与分类'),s.intake,s.catalog,s.digest,overview);
+    root.replaceChildren(head,checks,s.controls,s.auditControls,s.result,s.list,pages);s.ui=true;
   }
    const intake=intakeStatus(queue,s.intake,scope=>show(root,'reconciled',scope));
   s.intake.replaceChildren(...(intake?[intake]:[]));
