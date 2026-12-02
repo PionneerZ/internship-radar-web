@@ -2379,7 +2379,7 @@ for(const id of fields){$(id).name=id;$(id).autocomplete='off'}
 $('strategy').addEventListener('change',()=>{
  if(!$('strategy').value)return;
  pool='all';
- $('direction').value=$('family').value=$('bucket').value='';
+ $('direction').value=$('family').value=$('bucket').value=$('resume').value='';
  $('sort').value='resume';
 },true);
 load(true).then(async()=>{try{const r=await fetch('./data/status.json');if(r.ok)renderRuntime(await r.json());if(location.hostname==='127.0.0.1'||location.hostname==='localhost'){const m=await(await fetch('./data/mobile.json')).json();if(m.owner_entry==='/mobile/private')$('owner-mobile').hidden=false;if(m.available){$('mobile').href=m.url;$('mobile').textContent=m.provider==='github_pages'?'手机看板（快照）':'手机入口';$('mobile').hidden=false}}}catch{}});
