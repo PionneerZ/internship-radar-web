@@ -1327,7 +1327,9 @@ const personalSteps={
 
 function careerTransition(a,cv,route){
  if(!cv||['closed','conflict','review'].includes(a.resume.state))return null;
- for(const rule of cv.transitions||[]){
+ const rules=cv.transitions||[];
+ const specific=rules.find(r=>r.id==='bank-client'&&r.route===route);
+ for(const rule of specific?[specific,...rules.filter(r=>r!==specific)]:rules){
   if(rule.route!==route)continue;
   const sample=cv.evidence.find(e=>e.kind===rule.sample);
   if(!sample)continue;
