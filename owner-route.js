@@ -123,7 +123,9 @@ async function liveRoute(pair, options) {
       const data = await response.json();
       const target = await decryptRoute(data.route, key);
       if (data.ready === true && target.origin === origin && Number.isInteger(target.issued_at)
-          && target.expires > target.issued_at) return {target, route: data.route};
+          && target.expires > target.issued_at) {
+        return {target, route:data.route, formEntry:data.owner_entry === 'form-v1'};
+      }
     } catch { /* Retry on the other locator if the tunnel rotated or the file is unavailable. */ }
   }
   throw new Error('gateway');
@@ -140,6 +142,22 @@ function destinations(enrolling) {
   return context;
 }
 
+function enterByForm(origin, fields) {
+  const form = document.createElement('form');
+  form.method = 'post';
+  form.action = origin + '/owner-enter';
+  form.hidden = true;
+  for (const [name, value] of fields) {
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = name;
+    input.value = value;
+    form.append(input);
+  }
+  document.body.append(form);
+  form.submit();
+}
+
 async function connect() {
   if (!binding || attempt) return;
   clearTimeout(retryTimer);
@@ -150,7 +168,7 @@ async function connect() {
   retryButton.hidden = true;
   statusText.textContent = '正在连接个人实时版…';
   try {
-    const {target, route} = await liveRoute(credentials.pair, {
+    const {target, route, formEntry} = await liveRoute(credentials.pair, {
       cache:'no-store', credentials:'omit', redirect:'error', signal:controller.signal
     });
     const proof = await deviceProof(target, credentials);
@@ -161,8 +179,16 @@ async function connect() {
     });
     if (controller.signal.aborted) return;
     if (credentials.invite || credentials.recovery) navigator.storage?.persist?.().catch(() => {});
+    const destination = destinations(credentials.enrolling);
+    if (formEntry) {
+      destination.set('code', target.ticket);
+      destination.set('device', JSON.stringify(proof));
+      try { sessionStorage.removeItem(inviteKey); } catch {}
+      enterByForm(target.origin, destination);
+      return;
+    }
     const fragment = new URLSearchParams({code:target.ticket, device:JSON.stringify(proof)});
-    location.replace(target.origin + '/login?' + destinations(credentials.enrolling) + '#' + fragment);
+    location.replace(target.origin + '/login?' + destination + '#' + fragment);
   } catch (error) {
     if (attempt !== controller) return;
     if (error.message === 'identity') {
@@ -231,8 +257,9 @@ recoveryForm.addEventListener('submit', event => {
 async function readBinding() {
   const fragment = new URLSearchParams(location.hash.slice(1));
   const query = new URLSearchParams(location.search);
-  const suppliedKey = fragment.get('pair');
-  const invite = fragment.get('invite');
+  const activation = fragment.get('open');
+  const suppliedKey = activation === null ? fragment.get('pair') : activation.slice(0, 43);
+  const invite = activation === null ? fragment.get('invite') : activation.slice(43);
   const invited = tokenPattern.test(suppliedKey) && tokenPattern.test(invite);
   try {
     if (suppliedKey !== null) history.replaceState(null, '', location.pathname + location.search);
