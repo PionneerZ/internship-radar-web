@@ -13,8 +13,8 @@ const context = encoder.encode('/internship-radar-web/owner-route/v1');
 const tunnelOrigin = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/;
 const ticketPattern = /^radar\.v1\.([0-9]{10})\.[a-f0-9]{64}$/;
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
-const recoveryPattern = /^radar-v1\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$/;
-const unpaired = '有设备恢复码时，可在这里直接恢复。首次授权也可以在电脑的「手机实时版」扫码。';
+const accessCodePattern = /^(radar-join-v1|radar-v1)\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$/;
+const unpaired = '首次使用请打开一次性启用链接，或在下方粘贴启用码。授权后可在「设备与恢复码」生成恢复码，方便以后换设备。';
 let binding = null;
 let attempt = null;
 let retryTimer;
@@ -129,7 +129,8 @@ async function liveRoute(pair, options) {
   throw new Error('gateway');
 }
 
-function destinations() {
+function destinations(enrolling) {
+  if (enrolling) return new URLSearchParams({view:'devices'});
   const query = new URLSearchParams(location.search);
   const context = new URLSearchParams();
   const view = query.get('view');
@@ -161,11 +162,11 @@ async function connect() {
     if (controller.signal.aborted) return;
     if (credentials.invite || credentials.recovery) navigator.storage?.persist?.().catch(() => {});
     const fragment = new URLSearchParams({code:target.ticket, device:JSON.stringify(proof)});
-    location.replace(target.origin + '/login?' + destinations() + '#' + fragment);
+    location.replace(target.origin + '/login?' + destinations(credentials.enrolling) + '#' + fragment);
   } catch (error) {
     if (attempt !== controller) return;
     if (error.message === 'identity') {
-      showRecovery('此浏览器缺少设备密钥。输入已保存的恢复码即可恢复。');
+      showRecovery('此浏览器需要重新授权。请粘贴有效的设备启用码或恢复码。');
       return;
     }
     statusText.textContent = '暂时连不上个人工作台，正在自动重连。电脑联网后可继续使用原来的授权。';
@@ -213,13 +214,16 @@ unpairButton.addEventListener('click', async () => {
 
 recoveryForm.addEventListener('submit', event => {
   event.preventDefault();
-  const code = recoveryPattern.exec(recoveryInput.value.trim());
+  const code = accessCodePattern.exec(recoveryInput.value.trim());
   if (!code) {
-    statusText.textContent = '恢复码格式有误，请从你保存的位置复制完整内容。';
+    statusText.textContent = '请粘贴完整的设备启用码或恢复码。';
     return;
   }
   stopAttempt();
-  binding = {pair:code[1], invite:'', recovery:code[2]};
+  const [, kind, pair, secret] = code;
+  binding = kind === 'radar-join-v1'
+    ? {pair, invite:secret, recovery:'', enrolling:true}
+    : {pair, invite:'', recovery:secret};
   recoveryInput.value = '';
   connect();
 });
@@ -237,7 +241,7 @@ async function readBinding() {
     unpairButton.hidden = !tokenPattern.test(saved);
     if (!invited && query.get('access') === 'recover') {
       try { sessionStorage.removeItem(inviteKey); } catch {}
-      showRecovery('此浏览器的设备授权需要恢复。输入已保存的恢复码即可继续。');
+      showRecovery('此浏览器未通过授权。请使用有效的设备启用码或恢复码。');
     } else if (tokenPattern.test(pair)) {
       stopAttempt();
       if (invited) {

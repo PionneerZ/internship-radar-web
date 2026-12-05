@@ -22,7 +22,7 @@
     input{box-sizing:border-box;width:100%;min-height:2.75rem;margin:.35rem 0;padding:.5rem .75rem;border:1px solid var(--line);border-radius:.5rem;background:var(--panel);color:var(--ink);font:inherit}
     :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   </style>
-  <script defer src="./owner-route.js?v=a451baa9cf89"></script>
+  <script defer src="./owner-route.js?v=f6984b64868e"></script>
 </head>
 <body>
   <main>
@@ -33,9 +33,9 @@
       <button type="button" id="owner-retry" hidden>重新连接</button>
       <button type="button" id="owner-unpair" hidden>清除此浏览器登录</button>
       <form id="owner-recovery" method="post" hidden>
-        <label for="owner-recovery-code">设备恢复码</label>
-        <input id="owner-recovery-code" type="password" required maxlength="96" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="owner-status">
-        <button type="submit">恢复此设备</button>
+        <label for="owner-recovery-code">设备启用码或恢复码</label>
+        <input id="owner-recovery-code" type="password" required maxlength="110" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="owner-status">
+        <button type="submit">继续</button>
       </form>
       <noscript>请启用 JavaScript 后重新打开个人实时版。</noscript>
     </section>
