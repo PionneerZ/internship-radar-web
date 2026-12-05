@@ -40,17 +40,18 @@ async function readDeviceCode(value) {
     recovery:legacy[1] === 'radar-v1' ? legacy[3] : ''};
   const code = value.normalize('NFKC').toUpperCase().replace(/[-\s]/g, '');
   if (!/^[A-HJ-NP-Z2-9]{16}$/.test(code)) throw new Error('请输入完整设备码，短横线和空格都可以保留。');
-  let manifest;
-  try {
-    const response = await fetch('./data/owner-route.json?codes=' + Math.floor(Date.now() / 60000),
-      {cache:'no-store', credentials:'omit', signal:AbortSignal.timeout(12000)});
-    if (!response.ok) throw new Error();
-    manifest = await response.json();
-  } catch {
-    throw new Error('暂时无法读取设备码，请再点一次进入。');
-  }
   const derive = purpose => crypto.subtle.digest('SHA-256', encoder.encode(codeContext + '/' + purpose + '\n' + code));
   const tag = encodeBytes(new Uint8Array(await derive('index')).slice(0, 12));
+  let manifest;
+  for (const version of ['codes=' + Math.floor(Date.now() / 60000), 'v=' + Date.now()]) {
+    try {
+      const response = await fetch('./data/owner-route.json?' + version,
+        {cache:'no-store', credentials:'omit', signal:AbortSignal.timeout(8000)});
+      if (response.ok) manifest = await response.json();
+      if (manifest?.device_codes?.[tag]) break;
+    } catch { /* Try a fresh copy when a CDN edge is slow. */ }
+  }
+  if (!manifest) throw new Error('暂时无法读取设备码，请再点一次进入。');
   const wrapped = manifest?.device_codes?.[tag];
   if (typeof wrapped !== 'string' || !/^[A-Za-z0-9_-]{80}$/.test(wrapped)) {
     throw new Error('未找到这个设备码。请检查输入，或使用新分配的码。');
@@ -137,11 +138,13 @@ async function decryptRoute(box, key) {
 
 async function liveRoute(pair, options, published) {
   const key = await crypto.subtle.importKey('raw', decodeBase64(pair), 'AES-GCM', false, ['decrypt']);
-  if (!published) try {
-    const version = failures ? '?v=' + Math.floor(Date.now() / 60000) : '';
-    const response = await fetch('./data/owner-route.json' + version, options);
-    if (response.ok) published = await response.json();
-  } catch { /* An earlier encrypted route can locate a gateway that is still running. */ }
+  if (!published) {
+    try {
+      const version = failures ? '?v=' + Math.floor(Date.now() / 60000) : '';
+      const response = await fetch('./data/owner-route.json' + version, options);
+      if (response.ok) published = await response.json();
+    } catch { /* An earlier encrypted route can locate a gateway that is still running. */ }
+  }
   const cached = await readKey('route');
   const tried = new Set();
   for (const locator of [published, cached]) {
