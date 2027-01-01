@@ -30,15 +30,47 @@
     #owner-status{margin:.75rem 0 0}#owner-status:empty{display:none}
     #owner-status[data-error]{color:var(--ink);font-weight:600}
     :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+    [hidden]{display:none!important}
+    #jobs{max-width:76rem;margin:clamp(1rem,4vh,3rem) auto;padding:0 clamp(1rem,3vw,2rem) 2rem}
+    #jobs header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:.8rem}
+    #jobs header button{margin:0;font-size:.95rem;font-weight:500}
+    #jobs h1{margin:1.3rem 0 .45rem;width:fit-content}
+    #jobs p{margin:.3rem 0}
+    #preview-state{color:var(--accent);font-size:.96rem}
+    #filters,#sectors{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem}
+    #filters{justify-content:space-between;gap:.75rem;margin-top:1.35rem}
+    #sectors button{margin:0;font-size:.98rem}
+    #sectors button[aria-pressed=true]{background:var(--accent);color:var(--panel);border-color:var(--accent);font-weight:650}
+    #job-search{flex:0 1 22rem;min-height:2.8rem;border:1px solid var(--line)}
+    #jobs #result{margin:1rem 0 .5rem;font-size:.94rem}
+    #job-list{margin:0;list-style:none;padding:0;border-top:1px solid var(--line)}
+    #job-list li{border-bottom:1px solid var(--line);background:var(--panel)}
+    #job-list a{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr) minmax(0,1.35fr) auto;gap:1.1rem;align-items:center;color:var(--ink);padding:1rem;text-decoration:none;overflow-wrap:anywhere}
+    #job-list a:is(:hover,:focus-visible) strong{text-decoration:underline;text-underline-offset:.25em}
+    #job-list small{display:block;color:var(--muted);font-size:.91rem;margin-top:.2rem}
+    #job-list b{color:var(--accent);font-size:.95rem;font-weight:550}
+    #job-list a:focus-visible{outline-offset:-3px}
+    #jobs footer{margin-top:1rem}
+    @media(max-width:46rem){
+      #jobs h1{margin-top:1rem}
+      #job-search{flex-basis:100%}
+      #sectors{width:100%}
+      #sectors button{padding:.35rem .18rem;flex:1;white-space:nowrap;font-size:.94rem}
+      #job-list a{grid-template-columns:minmax(0,1fr) auto;gap:.25rem .6rem;padding:.95rem .8rem;font-size:.96rem}
+      #job-list strong{grid-column:1/-1;font-size:1.05rem}
+      #job-list small{display:inline;margin-left:.5rem}
+      #job-list span:nth-of-type(2){grid-column:1/-1;color:var(--muted);font-size:.94rem}
+      #job-list b{grid-row:2;grid-column:2}
+    }
   </style>
-  <script defer src="./owner-route.js?v=23a7059da6cf"></script>
+  <script defer src="./owner-route.js?v=81ab35fd535c"></script>
 </head>
 <body>
-  <main>
+  <main id="login">
     <header><span aria-hidden="true">◉</span>实习雷达</header>
     <section>
       <h1 id="owner-heading">输入设备码</h1>
-      <p id="owner-hint">首次使用时输入一次。以后用这个浏览器打开原网址即可。</p>
+      <p id="owner-hint">首次使用请输设备码。绑定成功后，用同一浏览器打开即可。</p>
       <form id="owner-recovery" method="post">
         <label for="owner-recovery-code">设备码</label>
         <div class="code-field">
@@ -52,6 +84,19 @@
       <button type="button" id="owner-unpair" hidden>清除此浏览器登录</button>
       <noscript>请启用 JavaScript 后重新打开个人实时版。</noscript>
     </section>
+  </main>
+  <main id="jobs" hidden>
+    <header><div><span aria-hidden="true">◉</span> 实习雷达</div><button id="leave-preview" type="button">退出预览</button></header>
+    <h1 tabindex="-1" id="jobs-title">官网实习岗位</h1>
+    <p id="checked"></p>
+    <p id="preview-state" role="status"></p>
+    <div id="filters">
+      <div id="sectors" role="group" aria-label="行业筛选"></div>
+      <input id="job-search" type="search" aria-label="搜索公司、岗位或城市" placeholder="搜索公司、岗位或城市">
+    </div>
+    <p id="result" role="status"></p>
+    <ul id="job-list" aria-label="岗位列表"></ul>
+    <footer><button type="button" id="check-live">检查更新</button><button type="button" id="clear-search">清空筛选</button></footer>
   </main>
 </body>
 </html>

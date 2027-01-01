@@ -22,8 +22,16 @@ const codeContext = '/internship-radar-web/device-code/v1';
 let entryGeneration = 0;
 let binding = null;
 let attempt = null;
-let retryTimer;
-let failures = 0;
+const element = id => document.getElementById(id);
+const board = element('jobs');
+const previewState = element('preview-state');
+const checkLive = element('check-live');
+const term = element('job-search');
+const previewId = 'radar-preview-v1';
+let expiresTimer;
+let updateTimer;
+let rows = [];
+let sector = '全部';
 
 function decodeBase64(value) {
   const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
@@ -60,7 +68,9 @@ async function readDeviceCode(value) {
   const key = await crypto.subtle.importKey('raw', await derive('wrap'), 'AES-GCM', false, ['decrypt']);
   const pair = await crypto.subtle.decrypt(
     {name:'AES-GCM', iv:bytes.slice(0, 12), additionalData:encoder.encode(codeContext)}, key, bytes.slice(12));
-  return {pair:encodeBytes(pair), invite:encodeBytes(await derive('invite')), recovery:'', manifest};
+  const previewKey = await crypto.subtle.importKey('raw', await derive('guest-preview'), 'AES-GCM', false, ['decrypt']);
+  return {pair:encodeBytes(pair), invite:encodeBytes(await derive('invite')), recovery:'', manifest,
+    preview:{tag, key:previewKey}};
 }
 
 async function keys(mode, operation) {
@@ -136,15 +146,15 @@ async function decryptRoute(box, key) {
   return target;
 }
 
+async function directory(options) {
+  try {
+    const response = await fetch('./data/owner-route.json?v=' + Date.now(), options);
+    if (response.ok) return await response.json();
+  } catch { /* An earlier encrypted route may still locate the gateway. */ }
+}
+
 async function liveRoute(pair, options, published) {
   const key = await crypto.subtle.importKey('raw', decodeBase64(pair), 'AES-GCM', false, ['decrypt']);
-  if (!published) {
-    try {
-      const version = failures ? '?v=' + Math.floor(Date.now() / 60000) : '';
-      const response = await fetch('./data/owner-route.json' + version, options);
-      if (response.ok) published = await response.json();
-    } catch { /* An earlier encrypted route can locate a gateway that is still running. */ }
-  }
   const cached = await readKey('route');
   const tried = new Set();
   for (const locator of [published, cached]) {
@@ -192,24 +202,166 @@ function enterByForm(origin, fields) {
   form.submit();
 }
 
+function renderJobs() {
+  const query = term.value.trim().toLowerCase().split(/\s+/);
+  const selected = rows.filter(row => {
+    const haystack = [row.title, row.company, row.kind, row.city].join(' ').toLowerCase();
+    return (sector === '全部' || sector === row.sector) && query.every(s => haystack.includes(s));
+  });
+  for (const button of element('sectors').children) {
+    button.setAttribute('aria-pressed', String(sector === button.dataset.sector));
+  }
+  element('result').textContent = selected.length
+    ? '共 ' + selected.length + ' 个岗位 · 点击岗位查看官网详情和申请条件'
+    : '没有匹配的岗位，请换个关键词或清空筛选。';
+  const list = document.createDocumentFragment();
+  const text = (tag, value) => {
+    const node = document.createElement(tag);
+    node.textContent = value;
+    return node;
+  };
+  for (const row of selected) {
+    const li = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = row.source;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    const company = text('span', row.company);
+    if (row.kind) company.append(text('small', row.kind));
+    link.append(text('strong', row.title), company, text('span', row.city || '地点见官网'), text('b', '官网 ↗'));
+    li.append(link);
+    list.append(li);
+  }
+  element('job-list').replaceChildren(list);
+}
+
+function clearPreview() {
+  clearTimeout(expiresTimer);
+  clearTimeout(updateTimer);
+  rows = [];
+  sector = '全部';
+  term.value = '';
+  element('job-list').replaceChildren();
+  board.hidden = true;
+  element('login').hidden = false;
+  document.title = '实习雷达 · 设备码登录';
+  try { sessionStorage.removeItem(previewId); } catch {}
+  keys('readwrite', store => store.delete(previewId)).catch(() => {});
+}
+
+async function openPreview(credentials, manifest, controller) {
+  const access = credentials.preview;
+  const box = manifest?.guest_preview?.[access?.tag];
+  if (!access || !manifest?.device_codes?.[access.tag] || typeof box !== 'string'
+      || !/^[A-Za-z0-9_-]{70,524288}$/.test(box)) return false;
+  const bytes = decodeBase64(box);
+  const data = await crypto.subtle.decrypt({
+    name:'AES-GCM', iv:bytes.slice(0, 12),
+    additionalData:encoder.encode('/internship-radar-web/guest-preview/v1/' + access.tag)
+  }, access.key, bytes.slice(12));
+  const preview = JSON.parse(new TextDecoder().decode(data));
+  const ttl = preview.expires * 1000 - Date.now();
+  if (attempt !== controller || !Number.isInteger(preview.expires) || !Number.isInteger(preview.issued)
+      || ttl <= 0 || ttl > 1860000 || preview.expires - preview.issued > 1800
+      || !Array.isArray(preview.jobs) || !preview.jobs.length
+      || !preview.jobs.every(row => /^https:\/\/(join\.qq\.com|www\.hotjob\.cn|cicc\.zhiye\.com|talent\.baidu\.com)\//.test(row.source)
+        && ['金融','互联网'].includes(row.sector) && row.company && row.title && row.checked)) return false;
+  const initial = board.hidden;
+  rows = preview.jobs;
+  const times = rows.map(r => r.checked.slice(5,16).replace('T', ' ')).sort();
+  const end = times.at(-1);
+  const range = times[0] === end ? end : times[0] + ' 至 ' +
+    (times[0].slice(0,5) === end.slice(0,5) ? end.slice(6) : end);
+  element('checked').textContent = '官网核验时间 ' + range + '（北京时间）· 在招状态以官网为准';
+  previewState.textContent = !credentials.pair && manifest.available
+    ? '当前为只读预览。实时入口已发布，可重新输入设备码完成绑定。'
+    : (initial ? '' : '已检查更新。') + '实时通道暂时离线，可先浏览官网岗位。设备码尚未绑定。';
+  checkLive.textContent = !credentials.pair && manifest.available ? '输入设备码' : '检查更新';
+  checkLive.dataset.enter = String(!credentials.pair && manifest.available);
+  const choices = ['全部', '金融', '互联网'].map(name => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.sector = name;
+    button.textContent = name + ' ' + rows.filter(r => name === '全部' || name === r.sector).length;
+    button.onclick = () => { sector = name; renderJobs(); };
+    return button;
+  });
+  element('sectors').replaceChildren(...choices);
+  renderJobs();
+  element('login').hidden = true;
+  board.hidden = false;
+  document.title = '官网实习岗位 · 实习雷达';
+  if (initial) element('jobs-title').focus({preventScroll:true});
+  // A tab may restore a read-only preview. Never store the code, invitation,
+  // pairing secret or device credentials to make a preview survive reload.
+  try { sessionStorage.setItem(previewId, access.tag); } catch {}
+  keys('readwrite', store => store.put({...access, expires:preview.expires}, previewId)).catch(() => {});
+  clearTimeout(expiresTimer);
+  clearTimeout(updateTimer);
+  expiresTimer = setTimeout(() => leavePreview('这份预览已到期，请重新输入设备码读取最新岗位。'), ttl);
+  // One refresh per new publication, with no enrollment and no retry loop.
+  if (ttl > 90000) {
+    updateTimer = setTimeout(async () => {
+      if (attempt || binding !== credentials || document.hidden) return;
+      const refresh = new AbortController();
+      attempt = refresh;
+      checkLive.disabled = true;
+      try {
+        const updated = await directory({cache:'no-store', credentials:'omit', redirect:'error',
+          signal:AbortSignal.timeout(8000)});
+        if (attempt !== refresh || !updated) return;
+        if (!updated.guest_preview?.[access.tag]) {
+          leavePreview('这份预览已结束，请重新验证设备码。');
+        } else if (updated.guest_preview[access.tag] !== box) {
+          await openPreview(credentials, updated, refresh);
+        }
+      } catch { /* The current snapshot still expires at its original deadline. */ }
+      finally {
+        if (attempt === refresh) attempt = null;
+        checkLive.disabled = false;
+      }
+    }, ttl - 60000);
+  }
+  return true;
+}
+
+function leavePreview(message = '') {
+  ++entryGeneration;
+  stopAttempt();
+  clearPreview();
+  showRecovery(message);
+  recoveryInput.focus();
+}
+
+term.addEventListener('input', renderJobs);
+element('clear-search').onclick = () => { term.value = ''; sector = '全部'; renderJobs(); term.focus(); };
+element('leave-preview').onclick = () => leavePreview();
+checkLive.onclick = () => checkLive.dataset.enter === 'true' ? leavePreview() : connect();
+
 async function connect() {
   if (!binding || attempt) return;
-  clearTimeout(retryTimer);
   const controller = new AbortController();
   const credentials = binding;
   attempt = controller;
-  const timeout = setTimeout(() => controller.abort(), 24000);
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  checkLive.disabled = true;
+  if (!board.hidden) previewState.textContent = '正在检查岗位和实时入口…';
   retryButton.hidden = true;
   recoveryForm.hidden = true;
   heading.textContent = '正在打开实习雷达';
   hint.hidden = true;
   delete statusText.dataset.error;
-  statusText.textContent = '正在连接个人实时版…';
+  statusText.textContent = '正在连接实习雷达…';
+  const options = {cache:'no-store', credentials:'omit', redirect:'error', signal:controller.signal};
+  let manifest = credentials.manifest;
+  delete credentials.manifest;
   try {
-    const {target, route, formEntry} = await liveRoute(credentials.pair, {
-      cache:'no-store', credentials:'omit', redirect:'error', signal:controller.signal
-    }, credentials.manifest);
-    delete credentials.manifest;
+    manifest ||= await directory(options);
+    if (attempt !== controller) return;
+    if (!credentials.pair || (manifest?.available === false && manifest.guest_preview?.[credentials.preview?.tag])) {
+      throw new Error('gateway');
+    }
+    const {target, route, formEntry} = await liveRoute(credentials.pair, options, manifest);
     const proof = await deviceProof(target, credentials);
     if (controller.signal.aborted) throw new Error('gateway');
     await keys('readwrite', store => {
@@ -217,6 +369,7 @@ async function connect() {
       return store.put(credentials.pair, 'binding');
     });
     if (controller.signal.aborted) return;
+    if (!board.hidden) clearPreview();
     if (credentials.invite || credentials.recovery) navigator.storage?.persist?.().catch(() => {});
     const destination = destinations();
     if (formEntry) {
@@ -234,15 +387,26 @@ async function connect() {
       showRecovery('此浏览器需要设备码，请输入后继续。');
       return;
     }
-    delete credentials.manifest;
-    showRecovery('暂时连不上实习雷达，正在自动重连。');
-    const delay = [3000, 12000, 60000][Math.min(failures++, 2)];
-    retryTimer = setTimeout(() => {
-      if (!document.hidden && navigator.onLine) connect();
-    }, delay);
+    try {
+      if (await openPreview(credentials, manifest, controller)) return;
+    } catch { /* Never render an unreadable or modified response. */ }
+    if (attempt !== controller) return;
+    if (!board.hidden && !manifest) {
+      previewState.textContent = '更新失败，仍显示上次核验的岗位。可稍后再检查。';
+      return;
+    }
+    if (!board.hidden || !credentials.pair) {
+      leavePreview('当前预览已失效，请重新输入可用的设备码。');
+      return;
+    }
+    heading.textContent = '实时通道暂时离线';
+    statusText.textContent = '登录尚未完成。可以稍后重试，或换一个设备码。';
+    hint.hidden = true;
     retryButton.hidden = false;
+    recoveryForm.hidden = false;
   } finally {
     clearTimeout(timeout);
+    checkLive.disabled = false;
     if (attempt === controller) attempt = null;
   }
 }
@@ -257,8 +421,6 @@ function showRecovery(message = '') {
 }
 
 function stopAttempt() {
-  clearTimeout(retryTimer);
-  failures = 0;
   attempt?.abort();
   attempt = null;
   binding = null;
@@ -313,6 +475,10 @@ recoveryForm.addEventListener('submit', async event => {
 
 async function readBinding() {
   const generation = ++entryGeneration;
+  if (!board.hidden) {
+    stopAttempt();
+    clearPreview();
+  }
   const fragment = new URLSearchParams(location.hash.slice(1));
   const query = new URLSearchParams(location.search);
   const activation = fragment.get('open');
@@ -321,6 +487,14 @@ async function readBinding() {
   const invited = tokenPattern.test(suppliedKey) && tokenPattern.test(invite);
   try {
     if (suppliedKey !== null) history.replaceState(null, '', location.pathname + location.search);
+    if (!invited && !query.has('access') && readStorage('sessionStorage', previewId)) {
+      const preview = await readKey(previewId);
+      if (generation !== entryGeneration) return;
+      if (preview?.tag === readStorage('sessionStorage', previewId) && preview.expires * 1000 > Date.now()) {
+        binding = {preview};
+        return connect();
+      }
+    }
     const saved = await readKey('binding') || readStorage('localStorage', storageKey);
     if (generation !== entryGeneration) return;
     const pair = invited ? suppliedKey : saved;
@@ -344,8 +518,4 @@ async function readBinding() {
 }
 
 window.addEventListener('hashchange', readBinding);
-window.addEventListener('online', () => { if (failures) connect(); });
-document.addEventListener('visibilitychange', () => {
-  if (failures && !document.hidden && navigator.onLine) connect();
-});
 readBinding();
